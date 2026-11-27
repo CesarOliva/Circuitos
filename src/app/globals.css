@@ -20,7 +20,7 @@
 }
 
 /* Paleta de la página. El tema por defecto es el oscuro (negro y azul eléctrico);
-   el script inline del layout aplica data-theme antes del primer pintado. */
+   el selector de tema aplica la preferencia guardada al montarse. */
 :root,
 [data-theme="dark"] {
   --background: #05070c;

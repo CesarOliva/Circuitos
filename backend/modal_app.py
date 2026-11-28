@@ -61,7 +61,9 @@ def _mask_polygon(d, eps=2.0):
 
 @app.cls(
     image=gpu_image,
-    gpu="T4",
+    gpu="L4",
+    cpu=4,
+    memory=16384,
     secrets=[hf_secret],
     volumes={"/cache": cache},
     timeout=900,              # máximo por foto
@@ -71,6 +73,8 @@ def _mask_polygon(d, eps=2.0):
 class Detector:
     @modal.enter()
     def load(self):
+        import time; t0 = time.time()
+        import torch
         import sys
 
         sys.path.insert(0, "/app")
@@ -87,15 +91,20 @@ class Detector:
             cache.commit()    # guarda en el volumen los pesos descargados
         except Exception as e:
             print("aviso: no se pudo confirmar el volumen:", e)
+        print(f"Tiempo de carga: {time.time() - t0:.2f} segundos")
+        print(f"[timing] modelos cargados en {time.time()-t0:.0f} s, GPU: {torch.cuda.get_device_name(0)}")
 
     @modal.method()
     def analyze(self, jpeg_bytes: bytes) -> dict:
         import tempfile
+        import time
 
+        t = time.time()
         with tempfile.NamedTemporaryFile(suffix=".jpg") as f:
             f.write(jpeg_bytes)
             f.flush()
             image, dets = self.ns["analyze"](f.name)
+        print(f"[timing] análisis completado en {time.time()-t:.0f} s")
         labels = self.ns["LABELS"]
         comps = []
         for i, d in enumerate(dets):

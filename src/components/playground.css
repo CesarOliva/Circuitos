@@ -129,6 +129,7 @@
 .wire-live { stroke: var(--wire-color, #3aa0ff); stroke-width: 3; filter: drop-shadow(0 0 4px rgb(31 143 255 / 90%)); }
 .wire-hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; }
 .wire-group { cursor: pointer; outline: none; }
+.wire-selected .wire { stroke: var(--accent-bright); stroke-width: 4; filter: drop-shadow(0 0 5px rgb(31 143 255 / 90%)); }
 .wire-group:focus-visible .wire { stroke: var(--accent-bright); stroke-width: 4; }
 .empty-canvas circle { fill: #0f1624; stroke: #22314a; }
 .empty-canvas path { stroke: var(--accent-bright); stroke-width: 1.7; stroke-linecap: round; }

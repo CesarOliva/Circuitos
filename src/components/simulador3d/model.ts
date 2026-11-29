@@ -52,6 +52,7 @@ export interface Built {
 
 // How far below the board's top face loose legs reach, long enough to read as legs.
 const LEG_Z = -9;
+const SWITCH_LEG_Z = -4;
 
 // Materials for one scene; dark pages get lighter plastics so the parts still read.
 function materials(palette: Palette) {
@@ -116,7 +117,7 @@ const LED_COLOURS: Record<string, string> = { red: "#e5484d", green: "#30a46c", 
 export type ModelSpec = Pick<Spec, "type" | "id" | "className" | "terminals" | "properties">;
 
 // With a fault's cues, the part is drawn failed: its burnt body goes black, its open terminals lose their leads, and the marks go on top.
-export function buildModel(spec: ModelSpec, palette: Palette, mount: Mount = "board", cues: Cues = {}): Built {
+export function buildModel(spec: ModelSpec, palette: Palette, mount: Mount = "board", cues: Cues = {}, pinTargets?: Array<[number, number]>): Built {
   const board = BOARDS[spec.type];
   const layout = board ? { footprint: board.pcb, pads: terminalPins(board).map((pin): Plane => [pin.x, pin.y]) } : LAYOUT[spec.type];
   if (!layout) throw new Error(`No model for component type "${spec.type}"`);
@@ -126,7 +127,12 @@ export function buildModel(spec: ModelSpec, palette: Palette, mount: Mount = "bo
     "ldr", "led", "transistor-bjt", "active-buzzer", "ultrasonic", "dc-motor",
     "diode", "resistor", "inductor", "capacitor", "switch", "push-button", "potentiometer", "dc-voltage-source",
   ].includes(spec.type);
-  const rowShift = rowShifted ? (["diode", "resistor", "inductor"].includes(spec.type) ? 1 : 2) * BB_PITCH * TABLE_SCALE : 0;
+  // Put the component's footprint centre on the same board row as its terminal pins.
+  const terminalRow = PLAYGROUND_PIN_POSITIONS[spec.type]?.[0]?.[1] ?? 0;
+  const footprintRow = layout.footprint.y + layout.footprint.d / 2;
+  const rowShift = rowShifted
+    ? spec.type === "ultrasonic" ? 2 * BB_PITCH * TABLE_SCALE : terminalRow * TABLE_SCALE - footprintRow
+    : 0;
   const M = materials(palette);
   const METAL = new Set<THREE.Material>([M.steel, M.darkSteel, M.brass, M.copper, M.solder]);
   const root = new THREE.Group();
@@ -400,15 +406,13 @@ export function buildModel(spec: ModelSpec, palette: Palette, mount: Mount = "bo
   const props = spec.properties;
 
   // A loose terminal's free end, where a jumper clips on, with a wide invisible target round it.
-  const loosePin = (index: number, point: V3): V3 => {
-    const canvasPoint = loose && PLAYGROUND_PIN_POSITIONS[spec.type]?.[index];
+  const loosePin = (index: number, point: V3, protrusion = 0): V3 => {
+    const target = pinTargets?.[index];
+    const canvasPoint = loose && (target ?? PLAYGROUND_PIN_POSITIONS[spec.type]?.[index]);
     if (!canvasPoint) return point;
     root.updateMatrixWorld(true);
     const transformed = root.localToWorld(new THREE.Vector3(...point));
-    if (rowShifted) {
-      return root.worldToLocal(new THREE.Vector3(canvasPoint[0] * TABLE_SCALE, transformed.y, transformed.z)).toArray() as V3;
-    }
-    return root.worldToLocal(new THREE.Vector3(canvasPoint[0] * TABLE_SCALE, transformed.y, canvasPoint[1] * TABLE_SCALE)).toArray() as V3;
+    return root.worldToLocal(new THREE.Vector3(canvasPoint[0] * TABLE_SCALE, target ? protrusion : transformed.y, canvasPoint[1] * TABLE_SCALE)).toArray() as V3;
   };
 
   const tip = (index: number, at: V3, align = true) => {
@@ -423,10 +427,10 @@ export function buildModel(spec: ModelSpec, palette: Palette, mount: Mount = "bo
   // A loose leg: a lead that ends in a free tip.
   const leg = (index: number, points: V3[], r = 0.4, material = M.steel, bend = 1.4) =>
     term(index, () => {
-      const path = [...points];
-      path[path.length - 1] = loosePin(index, path[path.length - 1]);
+      const end = loosePin(index, points[points.length - 1], spec.type === "switch" ? 0 : 1.2);
+      const path = pinTargets ? [points[0], end] : [...points.slice(0, -1), end];
       lead(path, material, r, bend);
-      tip(index, path[path.length - 1], false);
+      tip(index, end, false);
     });
 
   // A lead that ends on its pad on the board or, loose, carries on down to a free tip.
@@ -503,7 +507,7 @@ export function buildModel(spec: ModelSpec, palette: Palette, mount: Mount = "bo
       cylinder(0, CY, 1.4, 10, 0.06, M.hole, 24, false);
       strip([-6.6, CY - 3.2], [-4.6, CY - 3.2], 0.35, 10, 0.05, M.white);
       strip([-5.6, CY - 4.2], [-5.6, CY - 2.2], 0.35, 10, 0.05, M.white);
-      if (loose) [-3.8, 3.8].forEach((x, index) => leg(index, [[x, CY, 0.5], [x, CY, LEG_Z - 3]], 0.35));
+      if (loose) [-3.8, 3.8].forEach((x, index) => leg(index, [[x, CY, 3.4], [x, CY, LEG_Z - 3]], 0.35));
       break;
     }
     case "potentiometer": {
@@ -511,7 +515,7 @@ export function buildModel(spec: ModelSpec, palette: Palette, mount: Mount = "bo
       slab({ x: -10, y: -25, w: 20, d: 19, r: 1.2 }, 0, 1.4, M.steel, 0.2);
       [-6, 0, 6].forEach((x, index) => {
         term(index, () => slab({ x: x - 1.1, y: -7.8, w: 2.2, d: 4.4, r: 0.4 }, 0, 2.2, M.steel, 0.1));
-        if (loose) leg(index, [[x, -5.6, 0.6], [x, -5.6, LEG_Z]], 0.45);
+        if (loose) leg(index, [[x, -5.6, 3.1], [x, -5.6, LEG_Z]], 0.45);
       });
       cylinder(0, cy, 8.6, 1.4, 6, M.black, 64);
       const from = (-150 * Math.PI) / 180;
@@ -531,12 +535,12 @@ export function buildModel(spec: ModelSpec, palette: Palette, mount: Mount = "bo
       break;
     }
     case "push-button": {
-      pin(0, [[-7, -12, 2], [-9.6, -12, 2], [-11, -10, 0]], M.steel, 0.4, 1);
+      pin(0, [[-7, -12, 3.85], [-9.6, -12, 3.85], [-11, -10, 0]], M.steel, 0.4, 1);
       slab({ x: -7, y: -21, w: 14, d: 14, r: 1 }, 0, 4, M.black, 0.4);
       slab({ x: -7.2, y: -21.2, w: 14.4, d: 14.4, r: 0.8 }, 4, 0.7, M.steel, 0.15);
       cylinder(0, -14, 3.4, 4.7, 1.5, M.black, 32);
       cylinder(0, -14, 4.8, 6.2, 3.8, M.cap, 40);
-      pin(1, [[7, -12, 2], [9.6, -12, 2], [11, -10, 0]], M.steel, 0.4, 1);
+      pin(1, [[7, -12, 3.85], [9.6, -12, 3.85], [11, -10, 0]], M.steel, 0.4, 1);
       break;
     }
     case "switch": {
@@ -546,8 +550,8 @@ export function buildModel(spec: ModelSpec, palette: Palette, mount: Mount = "bo
         term(index, () => {
           if (!loose) return void slab({ x: x - 1.2, y: -9, w: 2.4, d: 3.4, r: 0.3 }, 0, 1, M.brass, 0.1);
           // Loose, the solder lugs hang below the body.
-          const pin = loosePin(index, [x, cy, LEG_Z]);
-          slab({ x: pin[0] - 1.2, y: pin[1] - 0.35, w: 2.4, d: 0.7, r: 0.2 }, pin[2], -pin[2], M.brass, 0.1);
+          const pin = loosePin(index, [x, cy, SWITCH_LEG_Z]);
+          slab({ x: pin[0] - 1.2, y: pin[1] - 0.35, w: 2.4, d: 0.7, r: 0.2 }, SWITCH_LEG_Z, -SWITCH_LEG_Z, M.brass, 0.1);
           tip(index, pin, false);
         }),
       );
@@ -588,7 +592,7 @@ export function buildModel(spec: ModelSpec, palette: Palette, mount: Mount = "bo
         strip([0, CY], [3.6 * Math.cos(a), CY + 3.6 * Math.sin(a)], 0.3, 16.4, 0.05, M.hole);
       }
       // Loose, two legs out of the rubber seal; the negative one is shorter, as it comes.
-      if (loose) [-2.5, 2.5].forEach((x, index) => leg(index, [[x, CY, 0.5], [x, CY, index === 0 ? LEG_Z - 3 : LEG_Z - 1]], 0.35));
+      if (loose) [-2.5, 2.5].forEach((x, index) => leg(index, [[x, CY, index === 0 ? 1.75 : 1.55], [x, CY, index === 0 ? LEG_Z - 3 : LEG_Z - 1]], 0.35));
       break;
     }
     case "inductor": {

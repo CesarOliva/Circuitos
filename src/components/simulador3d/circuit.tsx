@@ -3,8 +3,9 @@
 import * as React from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { BB_HOLES, BB_PITCH, PLAYGROUND_PIN_POSITIONS } from "@/components/breadboard";
 import { BOARD, BOARD_T, CY, STANDOFF_H, TABLE_SCALE } from "@/components/simulador/layout";
-import { buildBreadboard } from "./breadboard";
+import { BREADBOARD_HEIGHT, buildBreadboard } from "./breadboard";
 import { buildModel, type Built, type ModelSpec, type Mount, type Palette } from "./model";
 import { isDarkTheme, watchTheme } from "./theme";
 
@@ -74,6 +75,24 @@ interface Slot {
 }
 
 const toTable = (x: number, y: number) => new THREE.Vector3((x - CANVAS_W / 2) * SCALE, 0, (y - CANVAS_H / 2) * SCALE);
+
+// Move the whole part to one nearby hole so its terminals keep their spacing and its leads stay straight.
+function nearestHoleAlignment(part: Placed, boards: Placed[]) {
+  const pins = PLAYGROUND_PIN_POSITIONS[part.spec.type];
+  if (!pins || !boards.length) return undefined;
+  let nearest: { x: number; y: number; dx: number; dy: number; distance: number } | null = null;
+  for (const [dx, dy] of pins) for (const board of boards) for (const hole of BB_HOLES) {
+    const x = board.x + hole.x;
+    const y = board.y + hole.y;
+    const distance = Math.hypot(part.x + dx - x, part.y + dy - y);
+    if (!nearest || distance < nearest.distance) nearest = { x, y, dx, dy, distance };
+  }
+  if (!nearest || nearest.distance > BB_PITCH) return undefined;
+  return {
+    offset: [nearest.x - part.x - nearest.dx, nearest.y - part.y - nearest.dy] as [number, number],
+    pinTargets: pins,
+  };
+}
 
 function roundedRect(w: number, d: number, r: number) {
   const shape = new THREE.Shape();
@@ -181,17 +200,20 @@ class Table {
   update({ parts, wires, mount, selectedIds, pending }: Circuit3DProps) {
     this.restore();
     const seen = new Set<string>();
+    const boards = parts.filter((part) => part.spec.type === "breadboard");
     for (const part of parts) {
       const id = part.spec.id;
       seen.add(id);
-      const key = JSON.stringify([mount, part.spec.type, part.spec.terminals.map((terminal) => terminal.id), part.spec.properties, Boolean(part.burnt)]);
+      const alignment = nearestHoleAlignment(part, boards);
+      const pinTargets = alignment?.pinTargets;
+      const key = JSON.stringify([mount, part.spec.type, part.spec.terminals.map((terminal) => terminal.id), part.spec.properties, Boolean(part.burnt), pinTargets]);
       let slot = this.slots.get(id);
       if (slot && slot.key !== key) {
         this.drop(id);
         slot = undefined;
       }
-      slot ??= this.place(part.spec, mount, key, Boolean(part.burnt));
-      slot.group.position.copy(toTable(part.x, part.y)).setY(slot.lift);
+      slot ??= this.place(part.spec, mount, key, Boolean(part.burnt), pinTargets);
+      slot.group.position.copy(toTable(part.x + (alignment?.offset[0] ?? 0), part.y + (alignment?.offset[1] ?? 0))).setY(slot.lift);
       slot.mark.visible = selectedIds.includes(id);
       for (const material of slot.epoxy) material.emissiveIntensity = part.glow ? 2.6 : 0.35;
       // Dimmed, never hidden: toggling a light's visibility would recompile every material.
@@ -202,6 +224,8 @@ class Table {
       wire.id, wire.from, wire.to, wire.live, wire.selected,
       this.slots.get(wire.from.componentId)?.group.position.toArray(),
       this.slots.get(wire.to.componentId)?.group.position.toArray(),
+      this.slots.get(wire.from.componentId)?.built.ends.get(wire.from.terminalId)?.toArray(),
+      this.slots.get(wire.to.componentId)?.built.ends.get(wire.to.terminalId)?.toArray(),
     ]));
     if (wireKey !== this.wireKey) {
       this.wireKey = wireKey;
@@ -218,9 +242,9 @@ class Table {
     this.invalidate();
   }
 
-  private place(spec: ModelSpec, mount: Mount, key: string, burnt = false): Slot {
+  private place(spec: ModelSpec, mount: Mount, key: string, burnt = false, pinTargets?: Array<[number, number]>): Slot {
     // The protoboard is what the parts get wired through, the same however they are mounted.
-    const built = spec.type === "breadboard" ? buildBreadboard(this.palette, SCALE) : buildModel(spec, this.palette, mount, burnt ? { burnt: true } : {});
+    const built = spec.type === "breadboard" ? buildBreadboard(this.palette, SCALE) : buildModel(spec, this.palette, mount, burnt ? { burnt: true } : {}, pinTargets);
     // Each model brings its own shadow catcher; the table has one for all of them.
     for (const child of built.root.children) if (child.userData.ground) child.visible = false;
     const group = new THREE.Group();
@@ -248,7 +272,8 @@ class Table {
     }
 
     this.scene.add(group);
-    const slot = { key, group, built, lift: FLOOR - min.z, mark, epoxy, light };
+    const seated = Boolean(pinTargets);
+    const slot = { key, group, built, lift: FLOOR + (seated ? BREADBOARD_HEIGHT : 0) - min.z, mark, epoxy, light };
     this.slots.set(spec.id, slot);
     return slot;
   }

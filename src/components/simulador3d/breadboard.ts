@@ -3,7 +3,8 @@ import { BB_COLUMNS, BB_H, BB_HOLES, BB_HOLE, BB_LABEL_X, BB_LETTERS, BB_NUMBER_
 import type { Built, Palette } from "./model";
 
 // The body's thickness and the holes' size, in model units.
-const HEIGHT = 10;
+export const BREADBOARD_HEIGHT = 10;
+const HEIGHT = BREADBOARD_HEIGHT;
 const HOLE = 3.2;
 const HOLE_DEPTH = 1.6;
 // Printing on the top face, in texture pixels per canvas unit.

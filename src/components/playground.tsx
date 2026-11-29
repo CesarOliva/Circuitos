@@ -282,6 +282,33 @@ function snapToBoard(part: Part, x: number, y: number, parts: Part[]) {
   return snapped.x === snap.x && snapped.y === snap.y ? snapped : position;
 }
 
+function mountImportedPart(part: Part, board: Part): Part {
+  const terminals = specs[part.kind].terminals.map(terminal => terminalPoint(part, terminal.id));
+  let best = part;
+  let bestContacts = 0;
+  let bestDistance = Infinity;
+
+  for (const [pinX, pinY] of terminals) {
+    for (const hole of BB_HOLES) {
+      const dx = board.x + hole.x - pinX;
+      const dy = board.y + hole.y - pinY;
+      const distance = Math.hypot(dx, dy);
+      if (bestContacts === terminals.length && distance >= bestDistance) continue;
+      const x = part.x + dx;
+      const y = part.y + dy;
+      const clamped = clampTo(part.kind, x, y);
+      if (clamped.x !== x || clamped.y !== y) continue;
+      const candidate = { ...part, x, y };
+      const contacts = contactsOnBoard([candidate, board]).length;
+      if (contacts < bestContacts || (contacts === bestContacts && distance >= bestDistance)) continue;
+      best = candidate;
+      bestContacts = contacts;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
 function contactsOnBoard(parts: Part[]): DirectContact[] {
   const boards = parts.filter(part => part.kind === "breadboard");
   return parts.filter(part => part.kind !== "breadboard" && !isBoard(part.kind)).flatMap(part =>
@@ -656,7 +683,8 @@ export default function Playground() {
         const board = makePart(current.parts, "breadboard", 480, 280);
         const next = [...current.parts, board];
         for (const { x, y, kind } of detections) {
-          next.push(makePart(next, kind, board.x + x * BB_W, board.y + y * BB_H));
+          const part = makePart(next, kind, board.x + x * BB_W, board.y + y * BB_H);
+          next.push(mountImportedPart(part, board));
         }
         const imported = Array.from(connections, ([key, { from, to, via, color }]) => ({
           id: `${board.id}/${key}`,

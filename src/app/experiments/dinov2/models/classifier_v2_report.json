@@ -1,0 +1,167 @@
+{
+  "classes": [
+    "background",
+    "capacitor",
+    "diode",
+    "ic",
+    "led",
+    "resistor",
+    "wire"
+  ],
+  "images": {
+    "train": {
+      "background": 3,
+      "capacitor": 60,
+      "diode": 4,
+      "ic": 4,
+      "led": 24,
+      "resistor": 91,
+      "wire": 183
+    },
+    "validation": {
+      "background": 1,
+      "capacitor": 27,
+      "diode": 6,
+      "ic": 8,
+      "led": 27,
+      "resistor": 54,
+      "wire": 56
+    },
+    "test": {
+      "background": 3,
+      "capacitor": 11,
+      "diode": 5,
+      "ic": 7,
+      "led": 15,
+      "resistor": 40,
+      "wire": 34
+    }
+  },
+  "chosen_C": 1.0,
+  "validation_balanced_accuracy_by_C": {
+    "0.01": 0.7832577475434619,
+    "0.1": 0.8176492819349963,
+    "1": 0.8202947845804989,
+    "10": 0.802437641723356,
+    "100": 0.7871315192743763
+  },
+  "test": {
+    "accuracy": 0.9130434782608695,
+    "balanced_accuracy": 0.8861426388737313,
+    "per_class": {
+      "background": {
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1": 0.8,
+        "support": 3
+      },
+      "capacitor": {
+        "precision": 0.7692307692307693,
+        "recall": 0.9090909090909091,
+        "f1": 0.8333333333333334,
+        "support": 11
+      },
+      "diode": {
+        "precision": 0.625,
+        "recall": 1.0,
+        "f1": 0.7692307692307693,
+        "support": 5
+      },
+      "ic": {
+        "precision": 0.8571428571428571,
+        "recall": 0.8571428571428571,
+        "f1": 0.8571428571428571,
+        "support": 7
+      },
+      "led": {
+        "precision": 0.9333333333333333,
+        "recall": 0.9333333333333333,
+        "f1": 0.9333333333333333,
+        "support": 15
+      },
+      "resistor": {
+        "precision": 1.0,
+        "recall": 0.925,
+        "f1": 0.961038961038961,
+        "support": 40
+      },
+      "wire": {
+        "precision": 0.9393939393939394,
+        "recall": 0.9117647058823529,
+        "f1": 0.9253731343283582,
+        "support": 34
+      }
+    },
+    "confusion_matrix": [
+      [
+        2,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        10,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        0,
+        14,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        0,
+        0,
+        37,
+        2
+      ],
+      [
+        0,
+        1,
+        2,
+        0,
+        0,
+        0,
+        31
+      ]
+    ]
+  },
+  "versions": {
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "scikit-learn": "1.9.1",
+    "torch": "2.15.0"
+  }
+}

@@ -284,6 +284,33 @@ function snapToBoard(part: Part, x: number, y: number, parts: Part[]) {
   return snapped.x === snap.x && snapped.y === snap.y ? snapped : position;
 }
 
+function mountImportedPart(part: Part, board: Part): Part {
+  const terminals = specs[part.kind].terminals.map(terminal => terminalPoint(part, terminal.id));
+  let best = part;
+  let bestContacts = 0;
+  let bestDistance = Infinity;
+
+  for (const [pinX, pinY] of terminals) {
+    for (const hole of BB_HOLES) {
+      const dx = board.x + hole.x - pinX;
+      const dy = board.y + hole.y - pinY;
+      const distance = Math.hypot(dx, dy);
+      if (bestContacts === terminals.length && distance >= bestDistance) continue;
+      const x = part.x + dx;
+      const y = part.y + dy;
+      const clamped = clampTo(part.kind, x, y);
+      if (clamped.x !== x || clamped.y !== y) continue;
+      const candidate = { ...part, x, y };
+      const contacts = contactsOnBoard([candidate, board]).length;
+      if (contacts < bestContacts || (contacts === bestContacts && distance >= bestDistance)) continue;
+      best = candidate;
+      bestContacts = contacts;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
 function contactsOnBoard(parts: Part[]): DirectContact[] {
   const boards = parts.filter(part => part.kind === "breadboard");
   return parts.filter(part => part.kind !== "breadboard" && !isBoard(part.kind)).flatMap(part =>
@@ -295,6 +322,12 @@ function contactsOnBoard(parts: Part[]): DirectContact[] {
         : [];
     }),
   );
+}
+
+function componentsMountedOnBoard(boardId: string, parts: Part[]) {
+  return new Set(contactsOnBoard(parts)
+    .filter(contact => contact.to.componentId === boardId)
+    .map(contact => contact.from.componentId));
 }
 
 // Keeps a part's centre where the whole part stays on the 960 × 560 canvas.
@@ -517,6 +550,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
       const spec = specs[part.kind];
       return `${spec.name} (${part.id}${spec.unit ? `, ${part.value} ${spec.unit}` : ""})`;
     }), [parts]);
+  const [selectedWireIds, setSelectedWireIds] = useState<string[]>([]);
   const setCircuit = (update: (layout: CircuitLayout) => CircuitLayout, group?: symbol) =>
     setEditor(current => recordEdit(current, update(current.layout), group));
   const setParts = (update: (parts: Part[]) => Part[], group?: symbol) =>
@@ -533,7 +567,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
   const deleteSelectionOnKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey
       || event.metaKey || event.altKey || !isDeleteKey(event.key, event.code)
-      || !selectedIds.length) return;
+      || (!selectedIds.length && !selectedWireIds.length)) return;
     if (event.target instanceof Element
       && event.target.closest("textarea, select, input:not([type=file]), [contenteditable]:not([contenteditable=false])")) return;
     event.preventDefault();
@@ -567,6 +601,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
   } | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const dragOffset = useRef<[number, number]>([0, 0]);
+  const boardDragAttachments = useRef<Set<string> | null>(null);
   const trayDrag = useRef<{ kind: Kind; x: number; y: number; moved: boolean } | null>(null);
   const skipClick = useRef(false);
   const locate3d = useRef<Locate | null>(null);
@@ -596,7 +631,11 @@ export default function Playground({ courses }: { courses: Course[] }) {
       return [];
     }
   }), [parts, ledStates]);
-  const jumpers = useMemo<Jumper[]>(() => wires.map(wire => ({ ...wire, live: ledLit })), [wires, ledLit]);
+  const jumpers = useMemo<Jumper[]>(() => wires.map(wire => ({
+    ...wire,
+    live: ledLit,
+    selected: selectedWireIds.includes(wire.id),
+  })), [wires, ledLit, selectedWireIds]);
 
   function addPart(kind: Kind, at?: [number, number]) {
     const spec = specs[kind];
@@ -652,7 +691,8 @@ export default function Playground({ courses }: { courses: Course[] }) {
         const board = makePart(current.parts, "breadboard", 480, 280);
         const next = [...current.parts, board];
         for (const { x, y, kind } of detections) {
-          next.push(makePart(next, kind, board.x + x * BB_W, board.y + y * BB_H));
+          const part = makePart(next, kind, board.x + x * BB_W, board.y + y * BB_H);
+          next.push(mountImportedPart(part, board));
         }
         const imported = Array.from(connections, ([key, { from, to, via, color }]) => ({
           id: `${board.id}/${key}`,
@@ -664,6 +704,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
         return { parts: next, wires: [...current.wires, ...imported] };
       });
       setSelectedIds([]);
+      setSelectedWireIds([]);
       setPendingTerminal(null);
       setResult(null);
       setView("2d");
@@ -677,6 +718,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
 
   function connectTerminal(ref: TerminalRef) {
     setSelectedIds([ref.componentId]);
+    setSelectedWireIds([]);
     setResult(null);
     if (!pendingTerminal) {
       setPendingTerminal(ref);
@@ -766,11 +808,38 @@ export default function Playground({ courses }: { courses: Course[] }) {
     setMessage("Circuito modificado. Simula de nuevo para ver las lecturas.");
   }
 
-  function movePart(partId: string, x: number, y: number, group?: symbol) {
+  function movePart(partId: string, x: number, y: number, group?: symbol, boardAttachments?: ReadonlySet<string>) {
     setParts(current => {
       const part = current.find(item => item.id === partId);
       if (!part) return current;
-      const point = snapToBoard(part, x, y, current);
+      let point = snapToBoard(part, x, y, current);
+      if (part.kind === "breadboard") {
+        const attachedIds = boardAttachments ?? componentsMountedOnBoard(part.id, current);
+        const attachedParts = current.filter(item => attachedIds.has(item.id));
+        if (attachedParts.length) {
+          let minX = -Infinity;
+          let maxX = Infinity;
+          let minY = -Infinity;
+          let maxY = Infinity;
+          for (const attached of attachedParts) {
+            const [halfWidth, halfHeight] = specs[attached.kind].half ?? [80, 90];
+            minX = Math.max(minX, halfWidth - attached.x);
+            maxX = Math.min(maxX, 960 - halfWidth - attached.x);
+            minY = Math.max(minY, halfHeight - attached.y);
+            maxY = Math.min(maxY, 560 - halfHeight - attached.y);
+          }
+          point = {
+            x: part.x + Math.max(minX, Math.min(maxX, point.x - part.x)),
+            y: part.y + Math.max(minY, Math.min(maxY, point.y - part.y)),
+          };
+        }
+        const dx = point.x - part.x;
+        const dy = point.y - part.y;
+        if (dx === 0 && dy === 0) return current;
+        return current.map(item => item === part
+          ? { ...item, ...point }
+          : attachedIds.has(item.id) ? { ...item, x: item.x + dx, y: item.y + dy } : item);
+      }
       if (point.x === part.x && point.y === part.y) return current;
       return current.map(item => item === part ? { ...item, ...point } : item);
     }, group);
@@ -820,10 +889,20 @@ export default function Playground({ courses }: { courses: Course[] }) {
   }
 
   function selectPart(id: string, extend = false) {
+    setSelectedWireIds([]);
     setSelectedIds(current => {
       if (!extend) return [id];
       return current.includes(id) ? current.filter(item => item !== id) : [...current, id];
     });
+  }
+
+  function selectWire(id: string, extend = false) {
+    setSelectedIds([]);
+    setSelectedWireIds(current => {
+      if (!extend) return [id];
+      return current.includes(id) ? current.filter(item => item !== id) : [...current, id];
+    });
+    setMessage("Cable seleccionado. Pulsa Supr o Backspace para eliminarlo.");
   }
 
   function selectionPoint(event: PointerEvent<SVGSVGElement>): CanvasPoint | null {
@@ -872,7 +951,10 @@ export default function Playground({ courses }: { courses: Course[] }) {
     const box = getSelectionBox(event, drag);
     if (!box) {
       if (drag.boardId) selectPart(drag.boardId, true);
-      else if (!drag.extend) setSelectedIds([]);
+      else if (!drag.extend) {
+        setSelectedIds([]);
+        setSelectedWireIds([]);
+      }
       return;
     }
     const inside = parts.filter(part => {
@@ -881,6 +963,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
       return part.x - halfWidth >= box.x && part.x + halfWidth <= box.x + box.width
         && part.y - halfHeight >= box.y && part.y + halfHeight <= box.y + box.height;
     }).map(part => part.id);
+    setSelectedWireIds([]);
     setSelectedIds(current => drag.extend ? [...new Set([...current, ...inside])] : inside);
   }
 
@@ -897,6 +980,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
     const y = ((event.clientY - rect.top) / rect.height) * 560;
     dragOffset.current = [part.x - x, part.y - y];
     dragGroup.current = Symbol();
+    boardDragAttachments.current = part.kind === "breadboard" ? componentsMountedOnBoard(part.id, parts) : null;
     setDragging(part.id);
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -904,31 +988,30 @@ export default function Playground({ courses }: { courses: Course[] }) {
   function onDrag(event: PointerEvent<SVGGElement>, partId: string) {
     if (dragging !== partId || !svgRef.current) return;
     const rect = svgRef.current.getBoundingClientRect();
-    movePart(partId, ((event.clientX - rect.left) / rect.width) * 960 + dragOffset.current[0], ((event.clientY - rect.top) / rect.height) * 560 + dragOffset.current[1], dragGroup.current);
+    movePart(partId, ((event.clientX - rect.left) / rect.width) * 960 + dragOffset.current[0], ((event.clientY - rect.top) / rect.height) * 560 + dragOffset.current[1], dragGroup.current, boardDragAttachments.current ?? undefined);
   }
 
   function finishDrag() {
     dragGroup.current = undefined;
+    boardDragAttachments.current = null;
     setDragging(null);
   }
 
-  function removeWire(wireId: string) {
-    setWires(current => current.filter(item => item.id !== wireId));
-    setResult(null);
-    setMessage("Cable quitado.");
-  }
-
   function removeSelected() {
-    if (!selectedIds.length) return;
+    if (!selectedIds.length && !selectedWireIds.length) return;
     const ids = new Set(selectedIds);
+    const wireIds = new Set(selectedWireIds);
+    const count = ids.size + wireIds.size;
     setCircuit(current => ({
       parts: current.parts.filter(part => !ids.has(part.id)),
-      wires: current.wires.filter(wire => !ids.has(wire.from.componentId) && !ids.has(wire.to.componentId)),
+      wires: current.wires.filter(wire =>
+        !wireIds.has(wire.id) && !ids.has(wire.from.componentId) && !ids.has(wire.to.componentId)),
     }));
     setSelectedIds([]);
+    setSelectedWireIds([]);
     setPendingTerminal(current => current && ids.has(current.componentId) ? null : current);
     setResult(null);
-    setMessage(selectedIds.length === 1 ? "Objeto eliminado." : `${selectedIds.length} objetos eliminados.`);
+    setMessage(count === 1 ? "Objeto eliminado." : `${count} objetos eliminados.`);
   }
 
   function restoreHistory(redo: boolean) {
@@ -943,6 +1026,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
         selectedIds: [],
       };
     });
+    setSelectedWireIds([]);
     setPendingTerminal(null);
     setResult(null);
     setMessage(redo ? "Cambio rehecho." : "Cambio deshecho.");
@@ -967,6 +1051,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
       const { layout, selectedIds } = pasteLayout(current.layout, copied);
       return { ...recordEdit(current, layout), selectedIds };
     });
+    setSelectedWireIds([]);
     setPendingTerminal(null);
     setResult(null);
     setMessage("Selección pegada.");
@@ -981,6 +1066,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
     if (key === "escape") {
       cancelBoxSelection();
       setSelectedIds([]);
+      setSelectedWireIds([]);
       setPendingTerminal(null);
     }
     if (dragGroup.current) return;
@@ -990,6 +1076,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
     } else if (modifier && key === "a") {
       event.preventDefault();
       setSelectedIds(parts.map(part => part.id));
+      setSelectedWireIds([]);
     } else if (modifier && (key === "x" || key === "c") && selectedIds.length) {
       event.preventDefault();
       copySelected(key === "x");
@@ -1072,11 +1159,11 @@ export default function Playground({ courses }: { courses: Course[] }) {
             <button type="button" className="import-photo-button" disabled={importing} onClick={() => photoInput.current?.click()}>
               {importing ? "Analizando…" : "Importar foto"}
             </button>
-            <button type="button" className="remove-button" disabled={!selectedIds.length} onClick={() => {
+            <button type="button" className="remove-button" disabled={!selectedIds.length && !selectedWireIds.length} onClick={() => {
               removeSelected();
               canvasRef.current?.focus();
             }} title="Mayús + clic para seleccionar varios objetos. Retroceso o Supr para eliminar.">
-              Eliminar{selectedIds.length > 0 ? ` (${selectedIds.length})` : ""}
+            Eliminar{selectedIds.length + selectedWireIds.length > 0 ? ` (${selectedIds.length + selectedWireIds.length})` : ""}
             </button>
             <div className="view-toggle" role="group" aria-label="Vista del área de trabajo">
               {(["2d", "3d"] as const).map(option => <button key={option} aria-pressed={view === option} onClick={() => setView(option)}>{option.toUpperCase()}</button>)}
@@ -1089,7 +1176,10 @@ export default function Playground({ courses }: { courses: Course[] }) {
           {view === "3d" ? <Circuit3D parts={placed} wires={jumpers} mount={mount} selectedIds={selectedIds} pending={pendingTerminal} onSelect={(id, extend) => {
             selectPart(id, extend);
             canvasRef.current?.focus();
-          }} onTerminal={connectTerminal} onRemoveWire={removeWire} onLocator={locate => { locate3d.current = locate; }} /> :
+          }} onTerminal={connectTerminal} onSelectWire={(id, extend) => {
+            selectWire(id, extend);
+            canvasRef.current?.focus();
+          }} onLocator={locate => { locate3d.current = locate; }} /> :
           <svg ref={svgRef} className="circuit-canvas" viewBox="0 0 960 560" role="group"
             aria-label="Área para colocar y conectar componentes. Arrastra desde un espacio vacío para seleccionar varios."
             onPointerDown={startBoxSelection} onPointerMove={moveBoxSelection} onPointerUp={finishBoxSelection}
@@ -1110,12 +1200,11 @@ export default function Playground({ courses }: { courses: Course[] }) {
               const path = wire.photoRoute
                 ? `M${x1} ${y1}${wire.photoRoute.map(point => ` L${from.x + point.x * BB_W} ${from.y + point.y * BB_H}`).join("")} L${x2} ${y2}`
                 : `M${x1} ${y1} H${mid} V${y2} H${x2}`;
-              return <g key={wire.id} className="wire-group" onClick={() => removeWire(wire.id)} role="button" tabIndex={0} aria-label={`Quitar cable ${wire.id}`} onKeyDown={event => {
-                if (event.key !== "Enter" && event.key !== " " && !isDeleteKey(event.key, event.code)) return;
+              return <g key={wire.id} className={`wire-group${selectedWireIds.includes(wire.id) ? " wire-selected" : ""}`} onClick={event => selectWire(wire.id, event.shiftKey)} role="button" tabIndex={0} aria-label={`Seleccionar cable ${wire.id}`} onKeyDown={event => {
+                if (event.key !== "Enter" && event.key !== " ") return;
                 event.preventDefault();
                 if (event.repeat) return;
-                removeWire(wire.id);
-                canvasRef.current?.focus({ preventScroll: true });
+                selectWire(wire.id, event.shiftKey);
               }}>
                 <path className={`wire${ledLit ? " wire-live" : ""}`} style={{ "--wire-color": wire.color } as CSSProperties} d={path} />
                 <path className="wire-hit" d={path} />

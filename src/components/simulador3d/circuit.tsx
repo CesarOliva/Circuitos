@@ -43,6 +43,7 @@ export interface Jumper {
   to: TerminalRef;
   live: boolean;
   color?: string;
+  selected?: boolean;
 }
 
 export interface Circuit3DProps {
@@ -52,8 +53,8 @@ export interface Circuit3DProps {
   selectedIds: readonly string[];
   pending: TerminalRef | null;
   onSelect(id: string, extend: boolean): void;
+  onSelectWire(id: string, extend: boolean): void;
   onTerminal(ref: TerminalRef): void;
-  onRemoveWire(id: string): void;
   // hands over a way to turn a screen point into playground canvas units, or null when the view goes
   onLocator?(locate: Locate | null): void;
 }
@@ -198,7 +199,7 @@ class Table {
     }
     for (const id of [...this.slots.keys()]) if (!seen.has(id)) this.drop(id);
     const wireKey = JSON.stringify(wires.map(wire => [
-      wire.id, wire.from, wire.to, wire.live,
+      wire.id, wire.from, wire.to, wire.live, wire.selected,
       this.slots.get(wire.from.componentId)?.group.position.toArray(),
       this.slots.get(wire.to.componentId)?.group.position.toArray(),
     ]));
@@ -296,9 +297,9 @@ class Table {
       path.add(new THREE.LineCurve3(a, a1));
       path.add(new THREE.CubicBezierCurve3(a1, a1.clone().add(lift), b1.clone().add(lift), b1));
       path.add(new THREE.LineCurve3(b1, b));
-      const colour = wire.color ?? WIRE_COLOURS[(Number(wire.id.replace(/\D/g, "")) || 0) % WIRE_COLOURS.length];
-      const material = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.5, emissive: colour, emissiveIntensity: wire.live ? 0.55 : 0 });
-      const mesh = new THREE.Mesh(new THREE.TubeGeometry(path, 32, 1.05, 6, false), material);
+      const colour = wire.selected ? PALETTE_ACCENT : wire.color ?? WIRE_COLOURS[(Number(wire.id.replace(/\D/g, "")) || 0) % WIRE_COLOURS.length];
+      const material = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.5, emissive: colour, emissiveIntensity: wire.selected ? 0.7 : wire.live ? 0.55 : 0 });
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(path, 32, wire.selected ? 1.8 : 1.05, 6, false), material);
       mesh.castShadow = true;
       mesh.userData.wire = wire.id;
       this.wires.add(mesh);
@@ -410,7 +411,7 @@ class Table {
     const hit = this.pick(event);
     if (!hit) return;
     const props = this.props();
-    if ("wire" in hit) props.onRemoveWire(hit.wire);
+    if ("wire" in hit) props.onSelectWire(hit.wire, event.shiftKey);
     else if (hit.terminal) props.onTerminal({ componentId: hit.part, terminalId: hit.terminal });
     else props.onSelect(hit.part, event.shiftKey);
   };

@@ -16,6 +16,16 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## Identificar proyectos con Chip
+
+Las sugerencias de proyectos requieren Ollama ejecutándose localmente. Descarga el modelo predeterminado:
+
+```sh
+ollama pull llama3.1:8b
+```
+
+Chip usa `llama3.1:8b` por defecto y puede tardar varios minutos en equipos con CPU. Para elegir otro modelo, define `OLLAMA_MODEL` en `.env.local` en la raíz del proyecto (por ejemplo, `OLLAMA_MODEL=llama3.2:1b`) y reinicia el servidor de Next.js.
+
 ## Importar fotos de protoboard
 
 Instala Python 3.12 o posterior. Para preparar la importación de fotos, ejecuta estos comandos desde la raíz del repositorio:

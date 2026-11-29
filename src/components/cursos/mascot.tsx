@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { Course } from "@/content";
 import { replyTo } from "./assistant";
@@ -10,14 +10,56 @@ interface Message {
   text: string;
 }
 
+interface SuggestedProject {
+  name: string;
+  reason: string;
+  likely_failures: string[];
+}
+
+interface SuggestedProjectsCache {
+  componentsKey: string;
+  projects: SuggestedProject[];
+}
+
 const GREETING = "¡Hola! Soy Chip, tu asistente de cursos. Pronto podré responder tus dudas con IA. Por ahora, elige un curso o escribe tu pregunta.";
 
+function isSuggestedProject(value: unknown): value is SuggestedProject {
+  return !!value && typeof value === "object"
+    && "name" in value && typeof value.name === "string" && value.name.trim().length > 0
+    && "reason" in value && typeof value.reason === "string" && value.reason.trim().length > 0
+    && "likely_failures" in value && Array.isArray(value.likely_failures)
+    && value.likely_failures.length > 0 && value.likely_failures.every((failure: unknown) => typeof failure === "string");
+}
+
+function isProjectsResponse(value: unknown): value is { projects: SuggestedProject[] } {
+  return !!value && typeof value === "object" && "projects" in value
+    && Array.isArray(value.projects) && value.projects.length <= 3
+    && value.projects.every(isSuggestedProject);
+}
+
+function getApiError(value: unknown) {
+  return value && typeof value === "object" && "error" in value && typeof value.error === "string"
+    ? value.error
+    : "El servicio no pudo procesar la solicitud.";
+}
+
 // Mascota flotante con chat. Las respuestas salen de replyTo (ver assistant.ts).
-export function Mascot({ courses }: { courses: Course[] }) {
+export function Mascot({ courses, components }: { courses: Course[]; components?: string[] }) {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([{ from: "bot", text: GREETING }]);
+  const [messages, setMessages] = useState<Message[]>([{
+    from: "bot",
+    text: components === undefined
+      ? GREETING
+      : "¡Hola! Soy Chip. Puedo identificar proyectos y sus errores probables usando los componentes de tu área de trabajo.",
+  }]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
+  const [suggestedProjects, setSuggestedProjects] = useState<SuggestedProjectsCache | null>(null);
+  const logRef = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    if (open && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [messages, thinking, open]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -31,15 +73,73 @@ export function Mascot({ courses }: { courses: Course[] }) {
     setThinking(false);
   }
 
+  async function handleProjectAction(action: "identify" | "errors") {
+    if (thinking || components === undefined) return;
+    const actionLabel = action === "identify" ? "Identificar mi proyecto" : "Errores probables";
+    setMessages((current) => [...current, { from: "user", text: actionLabel }]);
+    if (!components.length) {
+      setMessages((current) => [...current, {
+        from: "bot",
+        text: "Agrega al menos un componente electrónico al área de trabajo antes de pedir sugerencias.",
+      }]);
+      return;
+    }
+
+    setThinking(true);
+    try {
+      const componentsKey = JSON.stringify(components);
+      let projects = suggestedProjects?.componentsKey === componentsKey ? suggestedProjects.projects : null;
+      if (!projects) {
+        const response = await fetch("/api/projects/suggest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ components }),
+        });
+        let payload: unknown;
+        try {
+          payload = await response.json();
+        } catch {
+          throw new Error("El servidor devolvió una respuesta inválida.");
+        }
+
+        if (!response.ok) throw new Error(getApiError(payload));
+        if (!isProjectsResponse(payload)) throw new Error("El servidor devolvió sugerencias con formato inválido.");
+        projects = payload.projects;
+        setSuggestedProjects({ componentsKey, projects });
+      }
+
+      const reply = action === "identify"
+        ? projects.length
+          ? `Proyectos que probablemente estás armando:\n\n${projects.map((project, index) =>
+            `${index + 1}. ${project.name}\n${project.reason}`,
+          ).join("\n\n")}`
+          : "No identifico un proyecto probable con los componentes disponibles."
+        : projects.length
+          ? `Errores probables de los proyectos identificados:\n\n${projects.map((project) =>
+            `${project.name}\n${project.likely_failures.map((failure) => `- ${failure}`).join("\n")}`,
+          ).join("\n\n")}`
+          : "No identifiqué un proyecto probable; no hay errores asociados que pueda mostrar.";
+      setMessages((current) => [...current, { from: "bot", text: reply }]);
+    } catch (error) {
+      const actionDescription = action === "identify" ? "identificar proyectos" : "consultar errores probables";
+      const detail = error instanceof TypeError
+        ? "No se pudo contactar con la API de proyectos. Comprueba que la aplicación esté ejecutándose e inténtalo de nuevo."
+        : error instanceof Error ? error.message : "Ocurrió un error inesperado.";
+      setMessages((current) => [...current, { from: "bot", text: `No pude ${actionDescription}. ${detail}` }]);
+    } finally {
+      setThinking(false);
+    }
+  }
+
   return (
     <div className="mascot">
       {open && (
         <section className="mascot-panel" aria-label="Asistente Chip">
           <header className="mascot-head">
             <strong>Chip</strong>
-            <span>Asistente en preparación</span>
+            <span>{components === undefined ? "Asistente en preparación" : "Asistente de proyectos"}</span>
           </header>
-          <ol className="mascot-log" aria-live="polite">
+          <ol ref={logRef} className="mascot-log" aria-live="polite">
             {messages.map((message, index) => (
               <li key={index} className={`mascot-msg mascot-msg-${message.from}`}>
                 {message.text}
@@ -53,13 +153,24 @@ export function Mascot({ courses }: { courses: Course[] }) {
               </li>
             )}
           </ol>
-          <div className="mascot-links">
-            {courses.map((course) => (
-              <Link key={`${course.subjectSlug}/${course.slug}`} href={`/cursos/${course.slug}`}>
-                {course.title}
-              </Link>
-            ))}
-          </div>
+          {components === undefined ? (
+            <div className="mascot-links">
+              {courses.map((course) => (
+                <Link className="mascot-link" key={`${course.subjectSlug}/${course.slug}`} href={`/cursos/${course.slug}`}>
+                  {course.title}
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="mascot-actions">
+              <button type="button" className="mascot-link" onClick={() => handleProjectAction("identify")} disabled={thinking}>
+                Identificar mi proyecto
+              </button>
+              <button type="button" className="mascot-link" onClick={() => handleProjectAction("errors")} disabled={thinking}>
+                Errores probables
+              </button>
+            </div>
+          )}
           <form className="mascot-form" onSubmit={handleSubmit}>
             <input
               value={draft}

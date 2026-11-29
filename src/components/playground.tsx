@@ -26,8 +26,10 @@ import {
 import type { Jumper, Locate, Placed } from "./simulador3d/circuit";
 import type { Mount } from "./simulador3d/model";
 import { detectarFalloAutomatico, estadoLed, type FalloAutomatico } from "@/data/componentSpecs";
+import type { Course } from "@/content";
 import { BB_COLUMNS, BB_H, BB_HOLE, BB_HOLES, BB_LABEL_X, BB_LETTERS, BB_NUMBER_Y, BB_PITCH, BB_RAIL_LINES, BB_W, PLAYGROUND_PIN_POSITIONS, bbX, bbY, holeName, stripBox } from "./breadboard";
 import { PartPicture } from "./part-picture";
+import { Mascot } from "./cursos/mascot";
 import { BOARDS, specOfBoard, terminalPins, type BoardDesign } from "./simulador/boards";
 import "./playground.css";
 
@@ -505,10 +507,16 @@ function BreadboardHoles({ onHole }: { onHole(id: string): void }) {
   </g>;
 }
 
-export default function Playground() {
+export default function Playground({ courses }: { courses: Course[] }) {
   const [{ layout: { parts, wires }, past, future, selectedIds }, setEditor] = useState<EditorState>({
     layout: { parts: initialParts, wires: [] }, past: [], future: [], selectedIds: [],
   });
+  const assistantComponents = useMemo(() => parts
+    .filter(part => part.kind !== "breadboard")
+    .map(part => {
+      const spec = specs[part.kind];
+      return `${spec.name} (${part.id}${spec.unit ? `, ${part.value} ${spec.unit}` : ""})`;
+    }), [parts]);
   const setCircuit = (update: (layout: CircuitLayout) => CircuitLayout, group?: symbol) =>
     setEditor(current => recordEdit(current, update(current.layout), group));
   const setParts = (update: (parts: Part[]) => Part[], group?: symbol) =>
@@ -1044,6 +1052,7 @@ export default function Playground() {
   }
 
   return (
+    <>
     <main className="playground">
       <section className="intro">
         <span className="intro-eyebrow"><span className="live-dot" /> Playground · simulador básico</span>
@@ -1153,8 +1162,10 @@ export default function Playground() {
         ? <><span><kbd>Girar</kbd> Arrastra para mover la cámara</span><span><kbd>Piezas</kbd> Se mueven en modo 2D</span><span><kbd>Desplazar</kbd> Arrastra con clic derecho</span><span><kbd>Acercar</kbd> Ctrl o ⌘ con la rueda</span><span><kbd>Conectar</kbd> {mount === "loose" ? "Haz clic en dos patitas, puntas o agujeros" : "Haz clic en dos borneras o agujeros"}</span><span><kbd>Quitar cable</kbd> Haz clic en el cable</span></>
         : <><span><kbd>Conectar</kbd> Selecciona dos terminales o agujeros</span><span><kbd>Mover</kbd> Arrastra o usa las flechas</span><span><kbd>Quitar cable</kbd> Selecciona el cable</span><span><kbd>Valores</kbd> Edita el componente seleccionado</span></>}
         <span><kbd>Protoboard</kbd> Cada columna une a–e y f–j; cada riel va de punta a punta</span>
-        <span className="model-note">Modelo educativo DC: capacitor abierto e inductor en corto en estado estacionario.</span></footer>
+        <span className="model-note"></span></footer>
       {ghost && <div className={`drag-ghost${ghost.over ? " ghost-over" : ""}`} style={{ left: ghost.x, top: ghost.y }} aria-hidden="true"><PartPicture kind={ghost.kind} /></div>}
     </main>
+    <Mascot courses={courses} components={assistantComponents} />
+    </>
   );
 }

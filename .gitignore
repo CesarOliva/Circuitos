@@ -59,3 +59,8 @@ api_key.txt
 .venv/
 __pycache__/
 *.pyc
+/simulacion/dist/
+/simulacion/node_modules/
+
+.agents/
+.claude/

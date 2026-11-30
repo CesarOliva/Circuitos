@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import argparse
 import json
 import platform
+import shutil
 from collections import Counter
 from pathlib import Path
 
@@ -30,6 +33,15 @@ MIN_TRAIN_PER_CLASS = 20
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_DATASET = SCRIPT_DIR / "dataset"
 DEFAULT_OUTPUT = SCRIPT_DIR / "models" / "classifier.joblib"
+
+
+def find_backend_files() -> Path | None:
+    """Busca backend/files subiendo desde este script (raíz del repo)."""
+    for parent in SCRIPT_DIR.parents:
+        candidate = parent / "backend" / "files"
+        if candidate.is_dir():
+            return candidate
+    return None
 
 
 def discover_classes(dataset_dir: Path) -> tuple[str, ...]:
@@ -156,6 +168,12 @@ def main() -> None:
         default=16,
         help="Cantidad de imágenes procesadas juntas por DINOv2",
     )
+    parser.add_argument(
+        "--deploy",
+        action="store_true",
+        help="Copia el .npz resultante a backend/files/classifier.npz (el que usa Modal). "
+        "Después hay que ejecutar `modal deploy`.",
+    )
     args = parser.parse_args()
 
     classes = discover_classes(args.dataset)
@@ -249,6 +267,14 @@ def main() -> None:
         model_name=np.asarray(MODEL_NAME),
     )
     print(f"Copia portable guardada en: {portable_path}")
+
+    if args.deploy:
+        backend_files = find_backend_files()
+        if backend_files is None:
+            print("AVISO: no se encontró backend/files; copia el .npz a mano.")
+        else:
+            shutil.copyfile(portable_path, backend_files / "classifier.npz")
+            print(f"Copiado a {backend_files / 'classifier.npz'}. Ejecuta `modal deploy` para publicarlo.")
 
     report_path = args.output.with_name(args.output.stem + "_report.json")
     report = {

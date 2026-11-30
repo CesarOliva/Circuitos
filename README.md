@@ -16,10 +16,35 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## Identificar proyectos con Chip
+
+Las sugerencias de proyectos requieren Ollama ejecutándose localmente. Descarga el modelo predeterminado:
+
+```sh
+ollama pull llama3.1:8b
+```
+
+Chip usa `llama3.1:8b` por defecto y puede tardar varios minutos en equipos con CPU. Para elegir otro modelo, define `OLLAMA_MODEL` en `.env.local` en la raíz del proyecto (por ejemplo, `OLLAMA_MODEL=llama3.2:1b`) y reinicia el servidor de Next.js.
+
+## Importar fotos de protoboard
+
+Instala Python 3.12 o posterior. Para preparar la importación de fotos, ejecuta estos comandos desde la raíz del repositorio:
+
+```sh
+npm install
+npm run setup:protoboard
+npm run dev
+```
+
+El comando `setup:protoboard` crea o reutiliza `protoboard_mapper/.venv`, instala las dependencias de `protoboard_mapper/requirements.txt` y carga Grounding DINO para descargar sus pesos antes de importar una foto. La primera preparación requiere internet y puede tardar varios minutos. Puedes volver a ejecutar el comando si se interrumpe o si cambian las dependencias. El entorno y los pesos se guardan localmente. Para usar el simulador sin importar fotos, basta con `npm install` y `npm run dev`.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Coordenadas del simulador
+
+En `/componentes/coordenadas` se puede consultar el mapa de cada componente, con sus cuatro esquinas, centro y terminales. Las coordenadas se derivan de `src/components/simulador/layout.ts`, la geometría compartida por las vistas isométrica y 3D. El origen `(0, 0)` está en el centro del protoboard y las medidas son unidades del modelo, no milímetros calibrados.
 ## Experimentos DINOv2
 
 En Windows, crea un entorno con Python 3.12 e instala las dependencias desde la raíz del proyecto:
@@ -67,7 +92,9 @@ El clasificador usa embeddings congelados de DINOv2 y una regresión logística.
 .\.venv\Scripts\python.exe src\app\experiments\dinov2\train_classifier.py
 ```
 
-El modelo queda en `src\app\experiments\dinov2\models\led_classifier.joblib`. Para clasificar una imagen:
+El modelo queda en `src\app\experiments\dinov2\models\led_classifier.joblib`. Los embeddings de train, validation y test, junto con sus etiquetas, particiones y rutas, quedan en `src\app\experiments\dinov2\models\led_embeddings.npz`. El entrenamiento excluye de validation/test imágenes cuyo contenido sea idéntico al de una partición anterior y muestra cuáles excluyó.
+
+Para clasificar una imagen:
 
 ```powershell
 .\.venv\Scripts\python.exe src\app\experiments\dinov2\predict_image.py "C:\ruta\a\componente.jpg"

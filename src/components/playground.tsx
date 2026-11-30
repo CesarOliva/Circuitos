@@ -1,0 +1,1315 @@
+"use client";
+
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type SetStateAction } from "react";
+import dynamic from "next/dynamic";
+import {
+  ActiveBuzzer,
+  Breadboard,
+  Capacitor,
+  Circuit,
+  Connection,
+  DCVoltageSource,
+  DCMotor,
+  DCSolver,
+  Diode,
+  Inductor,
+  LED,
+  LDR,
+  Microchip,
+  Potentiometer,
+  PushButton,
+  Resistor,
+  Switch,
+  Transistor,
+  UltrasonicSensor,
+} from "@simulacion/index";
+import type { Jumper, Locate, Placed } from "./simulador3d/circuit";
+import type { Mount } from "./simulador3d/model";
+import { detectarFalloAutomatico, estadoLed, type FalloAutomatico } from "@/data/componentSpecs";
+import type { Course } from "@/content";
+import { BB_COLUMNS, BB_H, BB_HOLE, BB_HOLES, BB_LABEL_X, BB_LETTERS, BB_NUMBER_Y, BB_PITCH, BB_RAIL_LINES, BB_W, PLAYGROUND_PIN_POSITIONS, bbX, bbY, holeName, stripBox } from "./breadboard";
+import { PartPicture } from "./part-picture";
+import { Mascot } from "./cursos/mascot";
+import { BOARDS, specOfBoard, terminalPins, type BoardDesign } from "./simulador/boards";
+import "./playground.css";
+import "./photo-import.css";
+import { PhotoOverlay } from "./photo-overlay";
+import { analyzeWithSam, describeDetection, kindFromDinoLabel, projectSamComponents, type DetectedPart, type PhotoAnalysis, type PhotoMeta, type SamResult } from "./photo-import";
+
+// three.js only loads once someone opens the 3D view.
+const Circuit3D = dynamic(() => import("./simulador3d/circuit"), {
+  ssr: false,
+  loading: () => <div className="circuit-3d"><p className="circuit-3d-note">Cargando vista 3D…</p></div>,
+});
+
+type Kind =
+  | "breadboard"
+  | "battery" | "resistor" | "led" | "diode" | "capacitor" | "inductor"
+  | "switch" | "push-button" | "potentiometer" | "ldr" | "ultrasonic"
+  | "dc-motor" | "active-buzzer" | "transistor" | "microchip"  | "arduino-uno-r3" | "esp32-devkit-v1";
+type Part = {
+  id: string;
+  kind: Kind;
+  x: number;
+  y: number;
+  value: number;
+  on?: boolean;
+  position?: number;
+  polarity?: "NPN" | "PNP";
+  // Presente si la pieza viene de una foto: de dónde salió y con cuánta confianza se identificó.
+  photo?: PhotoMeta;
+};
+type TerminalRef = { componentId: string; terminalId: string };
+type CanvasPoint = { x: number; y: number };
+type SelectionBox = CanvasPoint & { width: number; height: number };
+type Wire = { id: string; from: TerminalRef; to: TerminalRef; photoRoute?: CanvasPoint[]; color?: string };
+type DirectContact = Pick<Wire, "from" | "to">;
+type CircuitLayout = { parts: Part[]; wires: Wire[] };
+type EditorState = {
+  layout: CircuitLayout;
+  past: CircuitLayout[];
+  future: CircuitLayout[];
+  selectedIds: string[];
+  group?: symbol;
+};
+type PhotoWire = {
+  from: CanvasPoint;
+  to: CanvasPoint;
+  fromHole?: string | null;
+  toHole?: string | null;
+  via: CanvasPoint[];
+  color?: string;
+};
+type TerminalSpec = { id: string; name?: string; x: number; y: number; ax: number; ay: number; labelX: number; labelY: number; anchor: "start" | "middle" | "end" };
+type GroupName = "Montaje" | "Pasivos y controles" | "Sensores y actuadores" | "Semiconductores" | "Microcontroladores";
+// `half` is how far the part reaches from its centre, which keeps it inside the canvas.
+type ComponentSpec = { name: string; prefix: string; unit: string; value: number; group: GroupName; terminals: TerminalSpec[]; half?: [number, number] };
+type Result = ReturnType<DCSolver["simulate"]>;
+const FALLA_NOMBRE: Record<FalloAutomatico, string> = {
+  "led-burnt": "LED quemado",
+  "resistor-open": "resistor abierto",
+  "potentiometer-open": "cursor del potenciómetro abierto",
+  "inductor-saturated": "inductor saturado",
+  "diode-short": "diodo en corto",
+  "active-buzzer-silent": "buzzer sin sonido",
+  "transistor-short": "transistor en corto C–E",
+  "dc-motor-stalled": "motor bloqueado",
+};
+
+// Boards are schematic blocks, not to scale: their pins sit on rows along the long edges (UNO) or in columns down the sides (ESP32),
+// spaced to fit each terminal's hit area.
+const PIN_GAP = 26;
+const COMPONENT_SCALE = 0.325;
+const SNAP_DISTANCE = BB_PITCH * (2 / 3);
+const CONTACT_DISTANCE = BB_PITCH * 0.25;
+const isBoard = (kind: Kind) => kind === "arduino-uno-r3" || kind === "esp32-devkit-v1";
+const mappedTerminal = (id: string, kind: string, index: number, anchorY: number, labelY?: number, anchorX?: number): TerminalSpec => {
+  const [px, py] = PLAYGROUND_PIN_POSITIONS[kind][index];
+  const x = px / COMPONENT_SCALE;
+  const y = py / COMPONENT_SCALE;
+  return {
+    id, x, y, ax: anchorX ?? x, ay: anchorY,
+    labelX: x < 0 ? -18 : x > 0 ? 18 : 0, labelY: labelY ?? y + 4,
+    anchor: x < 0 ? "end" : x > 0 ? "start" : "middle",
+  };
+};
+function boardSpec(design: BoardDesign): ComponentSpec {
+  const pins = terminalPins(design);
+  const at = (index: number, count: number) => (index - (count - 1) / 2) * PIN_GAP;
+  const row = (list: typeof pins, y: number, labelY: number): TerminalSpec[] =>
+    list.map((pin, index) => ({ id: pin.id, name: pin.name, x: at(index, list.length), y, ax: at(index, list.length), ay: y, labelX: at(index, list.length), labelY, anchor: "middle" }));
+  const column = (list: typeof pins, x: number, labelX: number, anchor: TerminalSpec["anchor"]): TerminalSpec[] =>
+    list.map((pin, index) => ({ id: pin.id, name: pin.name, x, y: at(index, list.length), ax: x, ay: at(index, list.length), labelX, labelY: at(index, list.length) + 4, anchor }));
+  const common = { name: design.name, prefix: "U", unit: "", value: 0, group: "Microcontroladores" as const };
+  if (design.id === "arduino-uno-r3") {
+    return { ...common, half: [190, 100], terminals: [...row(pins.filter(pin => pin.y > 0), -80, -62), ...row(pins.filter(pin => pin.y <= 0), 80, 62)] };
+  }
+  return { ...common, half: [60, 190], terminals: [...column(pins.filter(pin => pin.x < 0), -46, -28, "start"), ...column(pins.filter(pin => pin.x > 0), 46, 28, "end")] };
+}
+
+// The generic chip is a DIP-16 straddling the breadboard's centre channel: pins 1–8 sit on row e, pins 16–9 on row f,
+// one column apart, so every pin lands on a hole. Its units are one breadboard pitch in playground canvas units.
+const CHIP_PITCH = BB_PITCH / COMPONENT_SCALE;
+const chipPin = (id: string, column: number, row: -1 | 1): TerminalSpec => {
+  const x = (column - 3.5) * CHIP_PITCH;
+  const y = row * CHIP_PITCH;
+  return { id, x, y, ax: x, ay: y, labelX: x, labelY: y + row * 20, anchor: "middle" };
+};
+
+const specs: Record<Kind, ComponentSpec> = {
+  // Its terminals are the holes, laid out in ./breadboard.
+  breadboard: { name: "Protoboard", prefix: "PB", unit: "", value: 0, group: "Montaje", terminals: [], half: [BB_W / 2, BB_H / 2] },
+  battery: { name: "Batería DC", prefix: "V", unit: "V", value: 9, group: "Pasivos y controles", terminals: [mappedTerminal("+", "dc-voltage-source", 0, 0, undefined, -40), mappedTerminal("-", "dc-voltage-source", 1, 0, undefined, 40)] },
+  resistor: { name: "Resistencia", prefix: "R", unit: "Ω", value: 470, group: "Pasivos y controles", terminals: [mappedTerminal("1", "resistor", 0, 0, undefined, -40), mappedTerminal("2", "resistor", 1, 0, undefined, 40)] },
+  led: { name: "LED rojo", prefix: "D", unit: "V", value: 2.1, group: "Semiconductores", terminals: [mappedTerminal("A", "led", 0, 22), mappedTerminal("K", "led", 1, 22)] },
+  diode: { name: "Diodo", prefix: "D", unit: "V", value: 0.7, group: "Semiconductores", terminals: [mappedTerminal("A", "diode", 0, 0, undefined, -40), mappedTerminal("K", "diode", 1, 0, undefined, 40)] },
+  capacitor: { name: "Capacitor", prefix: "C", unit: "µF", value: 100, group: "Pasivos y controles", terminals: [mappedTerminal("1", "capacitor", 0, 29), mappedTerminal("2", "capacitor", 1, 29)] },
+  inductor: { name: "Inductor", prefix: "L", unit: "mH", value: 100, group: "Pasivos y controles", terminals: [mappedTerminal("1", "inductor", 0, 0, undefined, -40), mappedTerminal("2", "inductor", 1, 0, undefined, 40)] },
+  switch: { name: "Switch", prefix: "S", unit: "", value: 0, group: "Pasivos y controles", terminals: [mappedTerminal("1", "switch", 0, 26), mappedTerminal("2", "switch", 1, 26)] },
+  "push-button": { name: "Pulsador", prefix: "P", unit: "", value: 0, group: "Pasivos y controles", terminals: [mappedTerminal("1", "push-button", 0, 26), mappedTerminal("2", "push-button", 1, 26)] },
+  potentiometer: { name: "Potenciómetro", prefix: "POT", unit: "kΩ", value: 10, group: "Pasivos y controles", terminals: [mappedTerminal("A", "potentiometer", 0, 26), mappedTerminal("W", "potentiometer", 1, 26), mappedTerminal("B", "potentiometer", 2, 26)] },
+  ldr: { name: "Fotoresistencia", prefix: "LDR", unit: "lx", value: 10, group: "Sensores y actuadores", terminals: [mappedTerminal("1", "ldr", 0, 22), mappedTerminal("2", "ldr", 1, 22)] },
+  ultrasonic: { name: "Ultrasónico", prefix: "US", unit: "cm", value: 100, group: "Sensores y actuadores", terminals: [
+    mappedTerminal("VCC", "ultrasonic", 0, 34, 16, -40),
+    mappedTerminal("TRIG", "ultrasonic", 1, 34, 26),
+    mappedTerminal("ECHO", "ultrasonic", 2, 34, 16),
+    mappedTerminal("GND", "ultrasonic", 3, 34, 26, 40),
+  ] },
+  "dc-motor": { name: "Motor DC", prefix: "M", unit: "V", value: 6, group: "Sensores y actuadores", terminals: [mappedTerminal("+", "dc-motor", 0, 0, undefined, -30), mappedTerminal("-", "dc-motor", 1, 0, undefined, -12)] },
+  "active-buzzer": { name: "Buzzer activo", prefix: "BZ", unit: "V", value: 5, group: "Sensores y actuadores", terminals: [mappedTerminal("+", "active-buzzer", 0, 27), mappedTerminal("-", "active-buzzer", 1, 27)] },
+  transistor: { name: "Transistor BJT", prefix: "Q", unit: "β", value: 100, group: "Semiconductores", terminals: [
+    mappedTerminal("B", "transistor-bjt", 0, 19, 16, -22),
+    mappedTerminal("C", "transistor-bjt", 1, 29),
+    mappedTerminal("E", "transistor-bjt", 2, 19, 16, 22),
+  ] },
+  microchip: {
+    name: "Microchip", prefix: "U", unit: "", value: 0, group: "Semiconductores",
+    terminals: [...["1", "2", "3", "4", "5", "6", "7", "8"].map((id, index) => chipPin(id, index, -1)), ...["16", "15", "14", "13", "12", "11", "10", "9"].map((id, index) => chipPin(id, index, 1))],
+    half: [CHIP_PITCH * 3.5 + 26, CHIP_PITCH + 12],
+  },
+  "arduino-uno-r3": boardSpec(BOARDS["arduino-uno-r3"]),
+  "esp32-devkit-v1": boardSpec(BOARDS["esp32-devkit-v1"]),
+};
+
+const groups: GroupName[] = ["Montaje", "Pasivos y controles", "Sensores y actuadores", "Semiconductores", "Microcontroladores"];
+const kinds = Object.keys(specs) as Kind[];
+const initialParts: Part[] = [];
+
+function photoHole(point: CanvasPoint) {
+  const x = point.x * BB_W;
+  const y = point.y * BB_H;
+  let nearest: string | undefined;
+  let distance = BB_PITCH * 0.75;
+  for (const hole of BB_HOLES) {
+    const offset = Math.hypot(hole.x - x, hole.y - y);
+    if (offset < distance) {
+      distance = offset;
+      nearest = hole.id;
+    }
+  }
+  return nearest;
+}
+
+function makePart(parts: Part[], kind: Kind, x: number, y: number): Part {
+  const spec = specs[kind];
+  let count = 1;
+  while (parts.some(part => part.id === `${spec.prefix}${count}`)) count++;
+  return {
+    id: `${spec.prefix}${count}`, kind,
+    ...clampTo(kind, x, y),
+    value: spec.value,
+    ...(kind === "switch" || kind === "push-button" ? { on: false } : {}),
+    ...(kind === "potentiometer" ? { position: 0.5 } : {}),
+    ...(kind === "transistor" ? { polarity: "NPN" as const } : {}),
+  };
+}
+
+function nextWireId(wires: Wire[]) {
+  let index = 1;
+  while (wires.some(wire => wire.id === `W${index}`)) index++;
+  return `W${index}`;
+}
+
+function isDeleteKey(key: string, code: string) {
+  return key === "Delete" || key === "Backspace" || code === "Delete" || code === "Backspace";
+}
+
+function recordEdit(editor: EditorState, layout: CircuitLayout, group?: symbol): EditorState {
+  if (layout.parts === editor.layout.parts && layout.wires === editor.layout.wires) return editor;
+  const past = group && group === editor.group ? editor.past : [...editor.past.slice(-99), editor.layout];
+  return { ...editor, layout, past, future: [], group };
+}
+
+function pasteLayout(layout: CircuitLayout, copied: CircuitLayout) {
+  const parts = [...layout.parts];
+  const wires = [...layout.wires];
+  const ids = new Map<string, string>();
+  // Move the group together. Use the opposite direction when it is already at an edge.
+  const forward = copied.parts.map(part => clampTo(part.kind, part.x + 24, part.y + 24));
+  const backward = copied.parts.map(part => clampTo(part.kind, part.x - 24, part.y - 24));
+  const dx = Math.min(...forward.map((point, index) => point.x - copied.parts[index].x))
+    || Math.max(...backward.map((point, index) => point.x - copied.parts[index].x));
+  const dy = Math.min(...forward.map((point, index) => point.y - copied.parts[index].y))
+    || Math.max(...backward.map((point, index) => point.y - copied.parts[index].y));
+  for (const part of copied.parts) {
+    const copy = makePart(parts, part.kind, part.x + dx, part.y + dy);
+    parts.push({ ...part, id: copy.id, x: copy.x, y: copy.y });
+    ids.set(part.id, copy.id);
+  }
+  for (const wire of copied.wires) {
+    wires.push({
+      ...wire,
+      id: nextWireId(wires),
+      from: { ...wire.from, componentId: ids.get(wire.from.componentId)! },
+      to: { ...wire.to, componentId: ids.get(wire.to.componentId)! },
+    });
+  }
+  return { layout: { parts, wires }, selectedIds: [...ids.values()] };
+}
+
+function setValue(part: Part, value: number) {
+  if (part.kind === "capacitor") return value * 1e-6;
+  if (part.kind === "inductor") return value * 1e-3;
+  if (part.kind === "potentiometer") return value * 1000;
+  return value;
+}
+
+function terminalPoint(part: Part, id: string): [number, number] {
+  const { x, y } = part.kind === "breadboard" ? BB_HOLE.get(id)! : specs[part.kind].terminals.find(item => item.id === id)!;
+  const scale = part.kind === "breadboard" ? 1 : COMPONENT_SCALE;
+  return [part.x + x * scale, part.y + y * scale];
+}
+
+function closestBoardHole(x: number, y: number, boards: Part[]) {
+  let closest: { board: Part; hole: (typeof BB_HOLES)[number]; x: number; y: number; distance: number } | null = null;
+  for (const board of boards) for (const hole of BB_HOLES) {
+    const holeX = board.x + hole.x;
+    const holeY = board.y + hole.y;
+    const distance = Math.hypot(x - holeX, y - holeY);
+    if (!closest || distance < closest.distance) closest = { board, hole, x: holeX, y: holeY, distance };
+  }
+  return closest;
+}
+
+function snapToBoard(part: Part, x: number, y: number, parts: Part[]) {
+  const position = clampTo(part.kind, x, y);
+  if (part.kind === "breadboard" || isBoard(part.kind)) return position;
+  const boards = parts.filter(item => item.kind === "breadboard");
+  let snap: { x: number; y: number; distance: number } | null = null;
+  for (const terminal of specs[part.kind].terminals) {
+    const [terminalX, terminalY] = terminalPoint({ ...part, ...position }, terminal.id);
+    const closest = closestBoardHole(terminalX, terminalY, boards);
+    if (closest && closest.distance <= SNAP_DISTANCE && (!snap || closest.distance < snap.distance)) {
+      snap = { x: closest.x - (terminalX - position.x), y: closest.y - (terminalY - position.y), distance: closest.distance };
+    }
+  }
+  if (!snap) return position;
+  const snapped = clampTo(part.kind, snap.x, snap.y);
+  return snapped.x === snap.x && snapped.y === snap.y ? snapped : position;
+}
+
+function mountImportedPart(part: Part, board: Part): Part {
+  const terminals = specs[part.kind].terminals.map(terminal => terminalPoint(part, terminal.id));
+  let best = part;
+  let bestContacts = 0;
+  let bestDistance = Infinity;
+
+  for (const [pinX, pinY] of terminals) {
+    for (const hole of BB_HOLES) {
+      const dx = board.x + hole.x - pinX;
+      const dy = board.y + hole.y - pinY;
+      const distance = Math.hypot(dx, dy);
+      if (bestContacts === terminals.length && distance >= bestDistance) continue;
+      const x = part.x + dx;
+      const y = part.y + dy;
+      const clamped = clampTo(part.kind, x, y);
+      if (clamped.x !== x || clamped.y !== y) continue;
+      const candidate = { ...part, x, y };
+      const contacts = contactsOnBoard([candidate, board]).length;
+      if (contacts < bestContacts || (contacts === bestContacts && distance >= bestDistance)) continue;
+      best = candidate;
+      bestContacts = contacts;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+function contactsOnBoard(parts: Part[]): DirectContact[] {
+  const boards = parts.filter(part => part.kind === "breadboard");
+  return parts.filter(part => part.kind !== "breadboard" && !isBoard(part.kind)).flatMap(part =>
+    specs[part.kind].terminals.flatMap(terminal => {
+      const [x, y] = terminalPoint(part, terminal.id);
+      const closest = closestBoardHole(x, y, boards);
+      return closest && closest.distance <= CONTACT_DISTANCE
+        ? [{ from: { componentId: part.id, terminalId: terminal.id }, to: { componentId: closest.board.id, terminalId: closest.hole.id } }]
+        : [];
+    }),
+  );
+}
+
+function componentsMountedOnBoard(boardId: string, parts: Part[]) {
+  return new Set(contactsOnBoard(parts)
+    .filter(contact => contact.to.componentId === boardId)
+    .map(contact => contact.from.componentId));
+}
+
+// Keeps a part's centre where the whole part stays on the 960 × 560 canvas.
+function clampTo(kind: Kind, x: number, y: number) {
+  const [w, h] = specs[kind].half ?? [80, 90];
+  return { x: Math.max(w, Math.min(960 - w, x)), y: Math.max(h, Math.min(560 - h, y)) };
+}
+
+// The protoboard isn't simulated as a part: every terminal wired into the same strip, or straight to another, is one node,
+// and the circuit gets the connections that join each node's terminals.
+function netlist(parts: Part[], wires: Wire[], directContacts: DirectContact[]) {
+  const boards = new Set(parts.filter(part => part.kind === "breadboard").map(part => part.id));
+  const key = ({ componentId, terminalId }: TerminalRef) => JSON.stringify(boards.has(componentId) ? [componentId, "strip", BB_HOLE.get(terminalId)!.strip] : [componentId, terminalId]);
+  const parent = new Map<string, string>();
+  const find = (id: string): string => {
+    const up = parent.get(id) ?? id;
+    if (up === id) return id;
+    const root = find(up);
+    parent.set(id, root);
+    return root;
+  };
+  const terminals = new Map<string, TerminalRef>();
+  // A microcontroller isn't solved here, and a generic chip has no path inside: wires to their pins are drawn, but carry no current.
+  const inert = new Set(parts.filter(part => isBoard(part.kind) || part.kind === "microchip").map(part => part.id));
+  for (const wire of [...wires, ...directContacts]) {
+    if (inert.has(wire.from.componentId) || inert.has(wire.to.componentId)) continue;
+    for (const end of [wire.from, wire.to]) if (!boards.has(end.componentId)) terminals.set(key(end), end);
+    parent.set(find(key(wire.from)), find(key(wire.to)));
+  }
+  const nets = new Map<string, TerminalRef[]>();
+  for (const [id, ref] of terminals) nets.set(find(id), [...(nets.get(find(id)) ?? []), ref]);
+  return [...nets.values()].flatMap(net => net.slice(1).map((to, index) => ({ from: net[index], to })));
+}
+
+function createComponent(part: Part, failure?: FalloAutomatico) {
+  const value = setValue(part, part.value);
+  switch (part.kind) {
+    case "breadboard": return new Breadboard(part.id);
+    case "battery": return new DCVoltageSource(part.id, value);
+    case "resistor": {
+      const resistor = new Resistor(part.id, value);
+      if (failure === "resistor-open") resistor.setResistance(1e12);
+      return resistor;
+    }
+    case "led": return new LED(part.id, "red", value, 0.02);
+    case "diode": return new Diode(part.id, value);
+    case "capacitor": return new Capacitor(part.id, value, 25);
+    case "inductor": return new Inductor(part.id, value, 0, 1);
+    case "switch": return new Switch(part.id, part.on ?? false);
+    case "push-button": {
+      const button = new PushButton(part.id, "NO");
+      if (part.on) button.press();
+      return button;
+    }
+    case "potentiometer": {
+      const potentiometer = new Potentiometer(part.id, value, part.position ?? 0.5);
+      potentiometer.wiperOpen = failure === "potentiometer-open";
+      return potentiometer;
+    }
+    case "ldr": return new LDR(part.id, 10_000, 10, 0.7, value);
+    case "ultrasonic": return new UltrasonicSensor(part.id, 2, 400, value);
+    case "dc-motor": return new DCMotor(part.id, value, 0.1, 3000, 1.2);
+    case "active-buzzer": return new ActiveBuzzer(part.id, value, 0.03);
+    case "transistor": return new Transistor(part.id, part.polarity ?? "NPN", value, 0.6, 40);
+    case "microchip": return new Microchip(part.id);
+    case "arduino-uno-r3":
+    case "esp32-devkit-v1": throw new Error("Las placas no son componentes eléctricos del circuito");
+  }
+}
+
+function solveCircuit(parts: Part[], wires: Wire[], failures: Record<string, FalloAutomatico> = {}): Result {
+  const circuit = new Circuit("playground", "Mi circuito");
+  for (const part of parts) {
+    if (part.kind === "breadboard" || isBoard(part.kind) || part.kind === "microchip") continue;
+    circuit.addComponent(createComponent(part, failures[part.id]));
+  }
+  netlist(parts, wires, contactsOnBoard(parts)).forEach((link, index) => circuit.addConnection(new Connection(`N${index + 1}`, link.from, link.to)));
+  let faultIndex = 1;
+  for (const [componentId, failure] of Object.entries(failures)) {
+    const ends = failure === "diode-short" ? ["A", "K"] : failure === "transistor-short" ? ["C", "E"] : null;
+    if (ends) circuit.addConnection(new Connection(`F${faultIndex++}`, { componentId, terminalId: ends[0] }, { componentId, terminalId: ends[1] }));
+  }
+  return new DCSolver().simulate(circuit);
+}
+
+function ComponentArt({ part, lit, burnt, active }: { part: Part; lit: boolean; burnt: boolean; active: boolean }) {
+  const commonLabel = <>
+    <text className="part-name" x="0" y="58">{specs[part.kind].name}</text>
+    {specs[part.kind].unit && <text className="part-value" x="0" y="73">{part.value}{specs[part.kind].unit}</text>}
+  </>;
+  switch (part.kind) {
+    case "battery": return <>
+      <rect className="part-body battery-body" x="-38" y="-27" width="76" height="54" rx="8" />
+      <path className="battery-mark" d="M-10 -8v16m-8-8h16M13 -4v8m-4-4h8" />{commonLabel}
+    </>;
+    case "resistor": return <>
+      <rect className="part-body resistor-body" x="-40" y="-18" width="80" height="36" rx="5" />
+      <path className="resistor-mark" d="M-24 0h10l8-8 12 16 10-16 8 8h10" />{commonLabel}
+    </>;
+    case "led": return <>
+      <circle className={`part-body led-body${lit ? " led-on" : ""}${burnt ? " led-burnt" : ""}`} r="29" />
+      <path className={`led-mark${burnt ? " led-mark-burnt" : ""}`} d="M-11 -13v26l20-13zM12 -15v30M1 -23l7-8m2 16 9-8" />{commonLabel}
+    </>;
+    case "diode": return <>
+      <rect className="part-body" x="-39" y="-25" width="78" height="50" rx="10" />
+      <path className="diode-mark" d="M-13 -15v30l24-15zM15 -16v32" />{commonLabel}
+    </>;
+    case "capacitor": return <>
+      <rect className="part-body capacitor-body" x="-36" y="-29" width="72" height="58" rx="11" />
+      <path className="capacitor-mark" d="M-9 -16v32m18-32v32" />{commonLabel}
+    </>;
+    case "inductor": return <>
+      <rect className="part-body" x="-40" y="-28" width="80" height="56" rx="10" />
+      <path className="inductor-mark" d="M-24 0c0-19 12-19 12 0s12 19 12 0 12-19 12 0 12 19 12 0" />{commonLabel}
+    </>;
+    case "switch": return <>
+      <rect className={`part-body control-body${part.on ? " control-on" : ""}`} x="-40" y="-26" width="80" height="52" rx="10" />
+      <path className="control-mark" d={part.on ? "M-25 0h50" : "M-25 0h13l25-15"} /><circle className="contact-dot" cx="-25" r="3" /><circle className="contact-dot" cx="25" r="3" />
+      <text className="part-name" x="0" y="47">Switch {part.on ? "cerrado" : "abierto"}</text>
+    </>;
+    case "push-button": return <>
+      <rect className={`part-body control-body${part.on ? " control-on" : ""}`} x="-40" y="-26" width="80" height="52" rx="10" />
+      <path className="control-mark" d="M-25 8h12m26 0h12M-13 8V-5h26V8M0-5v-13" /><circle className="contact-dot" cx="-25" cy="8" r="3" /><circle className="contact-dot" cx="25" cy="8" r="3" />
+      <text className="part-name" x="0" y="47">Pulsador {part.on ? "presionado" : "libre"}</text>
+    </>;
+    case "potentiometer": {
+      const marker = -24 + (part.position ?? 0.5) * 48;
+      return <>
+        <rect className="part-body potentiometer-body" x="-40" y="-26" width="80" height="52" rx="10" />
+        <path className="resistor-mark" d="M-24 4h9l7-9 10 18 9-18 6 9h7M0-36v22m-5-4 5 4 5-4" />
+        <circle className="pot-marker" cx={marker} cy="-16" r="3" />{commonLabel}
+      </>;
+    }
+    case "ldr": return <>
+      <circle className="part-body ldr-body" r="29" />
+      <path className="ldr-mark" d="M-12-12v24l22-12zM14-14v28M-30-23l11 8m-7-20 12 10" />
+      <path className="ldr-rays" d="m-30-23 7 4m-3-14 8 8" />{commonLabel}
+    </>;
+    case "ultrasonic": return <>
+      <rect className="part-body ultrasonic-body" x="-40" y="-34" width="80" height="68" rx="7" />
+      <circle className="sensor-eye" cx="-18" r="13" /><circle className="sensor-eye" cx="18" r="13" />
+      <circle className="sensor-eye-inner" cx="-18" r="6" /><circle className="sensor-eye-inner" cx="18" r="6" />
+      <text className="small-mark" x="0" y="31">HC-SR04</text>{commonLabel}
+    </>;
+    case "dc-motor": return <>
+      <circle className={`part-body motor-body${active ? " motor-active" : ""}`} r="30" />
+      <path className="motor-mark" d="M-15 0h30M0-15v30" /><text className="motor-letter" x="0" y="5">M</text>{commonLabel}
+    </>;
+    case "active-buzzer": return <>
+      <rect className={`part-body buzzer-body${active ? " buzzer-active" : ""}`} x="-31" y="-27" width="62" height="54" rx="15" />
+      <path className="buzzer-mark" d="M-15-8h8l11-9v34L-7 8h-8z" />
+      {active && <path className="sound-wave" d="M11-10q11 10 0 20m5-25q16 15 0 30" />}{commonLabel}
+    </>;
+    case "transistor": return <>
+      <circle className="part-body transistor-body" r="29" />
+      <path className="transistor-mark" d="M-17 0h12m0-21v42m0-13 23-23m-23 31 23 23m-4-10 4 10-10-3" />
+      <text className="part-name" x="0" y="59">BJT {part.polarity ?? "NPN"}</text>
+      <text className="part-value" x="0" y="74">β {part.value}</text>
+  </>;
+    case "arduino-uno-r3":
+    case "esp32-devkit-v1": {
+      const [w, h] = specs[part.kind].half ?? [0, 0];
+      return <>
+        <rect className="part-body board-body" x={-w} y={-h} width={2 * w} height={2 * h} rx="8" />
+        <text className="part-name" x="0" y="4">{specs[part.kind].name}</text>
+      </>;
+    }
+    case "microchip": {
+      // The body spans the centre channel; each pin's leg runs from the body's edge out to its hole.
+      const bodyW = CHIP_PITCH * 3.5 + 24;
+      const bodyH = CHIP_PITCH * 0.75;
+      return <>
+        {[-1, 1].map(row => [0, 1, 2, 3, 4, 5, 6, 7].map(index => <line key={`${row}-${index}`} className="chip-leg" x1={(index - 3.5) * CHIP_PITCH} x2={(index - 3.5) * CHIP_PITCH} y1={row * bodyH} y2={row * CHIP_PITCH} />))}
+        <rect className="part-body chip-body" x={-bodyW} y={-bodyH} width={2 * bodyW} height={2 * bodyH} rx="6" />
+        <circle className="contact-dot" cx={-bodyW + 12} cy={-bodyH + 10} r="3" />
+        <text className="part-name" x="0" y="4">Microchip</text>
+      </>;
+    }
+  default: return null;
+  }
+}
+
+// The protoboard's face: wired holes in the accent, the holes joined to them tinted, the pending hole's strip boxed.
+function BreadboardArt({ wired, pending }: { wired: Set<string>; pending: string | null }) {
+  const live = new Set([...wired].map(id => BB_HOLE.get(id)!.strip));
+  const span = [bbX(1) - BB_PITCH * 0.6, bbX(BB_COLUMNS) + BB_PITCH * 0.6];
+  const pendingHole = pending ? BB_HOLE.get(pending) : undefined;
+  return <>
+    <rect className="part-body breadboard-body" x={-BB_W / 2} y={-BB_H / 2} width={BB_W} height={BB_H} rx="8" />
+    <rect className="bb-channel" x={span[0]} y="-3.5" width={span[1] - span[0]} height="7" rx="2" />
+    {BB_RAIL_LINES.map(line => <g key={line.y} className={line.sign === "+" ? "bb-rail-plus" : "bb-rail-minus"}>
+      <line x1={span[0]} x2={span[1]} y1={line.y} y2={line.y} />
+      {[-1, 1].map(side => <text key={side} className="bb-sign" x={side * BB_LABEL_X} y={line.y}>{line.sign === "+" ? "+" : "−"}</text>)}
+    </g>)}
+    {Array.from({ length: BB_COLUMNS }, (_, index) => index + 1).filter(column => column === 1 || column % 5 === 0).map(column =>
+      [-1, 1].map(side => <text key={`${column}${side}`} className="bb-print" x={bbX(column)} y={side * BB_NUMBER_Y}>{column}</text>))}
+    {BB_LETTERS.map(letter => [-1, 1].map(side => <text key={`${letter}${side}`} className="bb-print" x={side * BB_LABEL_X} y={bbY(letter)}>{letter}</text>))}
+    {pendingHole && <rect className="bb-strip bb-strip-pending" rx="3" {...stripBox(pendingHole.strip)} />}
+    {BB_HOLES.map(hole => <rect key={hole.id} className={`bb-hole${hole.id === pending ? " bb-hole-pending" : wired.has(hole.id) ? " bb-hole-used" : live.has(hole.strip) ? " bb-hole-linked" : ""}`} x={hole.x - 3} y={hole.y - 3} width="6" height="6" rx="1.2" />)}
+  </>;
+}
+
+// The holes as targets, above the wires so a wire never hides one; the strip under the pointer is boxed.
+function BreadboardHoles({ onHole }: { onHole(id: string): void }) {
+  const [hover, setHover] = useState<string | null>(null);
+  const hole = hover ? BB_HOLE.get(hover) : undefined;
+  return <g onPointerDown={event => event.stopPropagation()} onPointerMove={event => setHover((event.target as Element).getAttribute("data-hole"))} onPointerLeave={() => setHover(null)}>
+    {hole && <rect className="bb-strip" rx="3" {...stripBox(hole.strip)} />}
+    {BB_HOLES.map(item => <rect key={item.id} className="bb-target" data-hole={item.id} x={item.x - 4} y={item.y - 4} width="8" height="8" onClick={() => onHole(item.id)}><title>{holeName(item.id)}</title></rect>)}
+  </g>;
+}
+
+export default function Playground({ courses }: { courses: Course[] }) {
+  const [{ layout: { parts, wires }, past, future, selectedIds }, setEditor] = useState<EditorState>({
+    layout: { parts: initialParts, wires: [] }, past: [], future: [], selectedIds: [],
+  });
+  const assistantComponents = useMemo(() => parts
+    .filter(part => part.kind !== "breadboard")
+    .map(part => {
+      const spec = specs[part.kind];
+      return `${spec.name} (${part.id}${spec.unit ? `, ${part.value} ${spec.unit}` : ""})`;
+    }), [parts]);
+  const [selectedWireIds, setSelectedWireIds] = useState<string[]>([]);
+  const setCircuit = (update: (layout: CircuitLayout) => CircuitLayout, group?: symbol) =>
+    setEditor(current => recordEdit(current, update(current.layout), group));
+  const setParts = (update: (parts: Part[]) => Part[], group?: symbol) =>
+    setCircuit(current => ({ ...current, parts: update(current.parts) }), group);
+  const setWires = (update: (wires: Wire[]) => Wire[]) =>
+    setCircuit(current => ({ ...current, wires: update(current.wires) }));
+  const setSelectedIds = (update: SetStateAction<string[]>) =>
+    setEditor(current => ({
+      ...current,
+      selectedIds: typeof update === "function" ? update(current.selectedIds) : update,
+    }));
+  const clipboard = useRef<CircuitLayout | null>(null);
+  const dragGroup = useRef<symbol | undefined>(undefined);
+  const deleteSelectionOnKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey
+      || event.metaKey || event.altKey || !isDeleteKey(event.key, event.code)
+      || (!selectedIds.length && !selectedWireIds.length)) return;
+    if (event.target instanceof Element
+      && event.target.closest("textarea, select, input:not([type=file]), [contenteditable]:not([contenteditable=false])")) return;
+    event.preventDefault();
+    finishDrag();
+    removeSelected();
+    canvasRef.current?.focus({ preventScroll: true });
+  });
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => deleteSelectionOnKey(event);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+  const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null);
+  const [pendingTerminal, setPendingTerminal] = useState<TerminalRef | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [message, setMessage] = useState("Arrastra componentes al área de trabajo. Acerca sus patas a los agujeros de la protoboard para conectarlas sin cable.");
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [view, setView] = useState<"2d" | "3d">("2d");
+  const mount: Mount = "loose";
+  const [importing, setImporting] = useState(false);
+  const [photo, setPhoto] = useState<{ url: string; sam: SamResult | null } | null>(null);
+  const [showPhoto, setShowPhoto] = useState(false);
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
+  const [ghost, setGhost] = useState<{ kind: Kind; x: number; y: number; over: boolean } | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const selectionDrag = useRef<{
+    pointerId: number;
+    start: CanvasPoint;
+    clientX: number;
+    clientY: number;
+    extend: boolean;
+    boardId: string | null;
+  } | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const dragOffset = useRef<[number, number]>([0, 0]);
+  const boardDragAttachments = useRef<Set<string> | null>(null);
+  const trayDrag = useRef<{ kind: Kind; x: number; y: number; moved: boolean } | null>(null);
+  const skipClick = useRef(false);
+  const locate3d = useRef<Locate | null>(null);
+  const selected = selectedIds.length === 1 ? parts.find(part => part.id === selectedIds[0]) ?? null : null;
+  const selectedResult = selected ? result?.components.find(component => component.componentId === selected.id) : undefined;
+  const selectedFailure = selected ? result?.automaticFailures?.[selected.id] as FalloAutomatico | undefined : undefined;
+  const ledStates = useMemo(() => new Map(parts.filter(part => part.kind === "led").map(part => {
+    if (result?.automaticFailures?.[part.id] === "led-burnt") return [part.id, "quemado"] as const;
+    const measurement = result?.success ? result.components.find(component => component.componentId === part.id) : undefined;
+    return [part.id, measurement ? estadoLed(part, measurement) : "apagado"] as const;
+  })), [parts, result]);
+  const ledLit = [...ledStates.values()].some(state => state === "encendido");
+  const directContacts = useMemo(() => contactsOnBoard(parts), [parts]);
+  const placed = useMemo<Placed[]>(() => parts.flatMap(part => {
+    if (isBoard(part.kind)) return [{ spec: { ...specOfBoard(BOARDS[part.kind]), id: part.id }, x: part.x, y: part.y, glow: false } as Placed];
+    try {
+      const component = createComponent(part);
+      const ledState = ledStates.get(part.id);
+      return [{
+        spec: { type: component.type, id: component.id, className: component.name, terminals: component.terminals.map(item => ({ id: item.id, text: item.name })), properties: component.getProperties() },
+        x: part.x,
+        y: part.y,
+        glow: ledState === "encendido",
+        burnt: ledState === "quemado",
+      }];
+    } catch {
+      return [];
+    }
+  }), [parts, ledStates]);
+  const jumpers = useMemo<Jumper[]>(() => wires.map(wire => ({
+    ...wire,
+    live: ledLit,
+    selected: selectedWireIds.includes(wire.id),
+  })), [wires, ledLit, selectedWireIds]);
+
+  function addPart(kind: Kind, at?: [number, number]) {
+    const spec = specs[kind];
+    const index = parts.length % 15;
+    const [x, y] = at ?? (kind === "breadboard" ? [480, 280] : [125 + (index % 5) * 178, 115 + Math.floor(index / 5) * 170]);
+    setEditor(current => {
+      const part = makePart(current.layout.parts, kind, x, y);
+      return {
+        ...recordEdit(current, { ...current.layout, parts: [...current.layout.parts, part] }),
+        selectedIds: [part.id],
+      };
+    });
+    setResult(null);
+    setMessage(kind === "breadboard" ? "Protoboard añadida. Por dentro, cada columna une sus agujeros a–e y f–j, y cada riel va de punta a punta." : isBoard(kind) ? `${spec.name} añadida. Cablea sus pines; el circuito no la resuelve.` : `${spec.name} añadido. Conecta sus terminales.`);
+  }
+
+  async function importPhoto(file: File) {
+    if (file.size > 8 * 1024 * 1024) {
+      setMessage("La foto debe pesar 8 MB o menos.");
+      return;
+    }
+    setImporting(true);
+    setMessage("Analizando la foto del protoboard…");
+    try {
+      // El analizador local encuentra el protoboard y los cables; SAM 3 (Modal) identifica los componentes.
+      // Se lanzan a la vez para no sumar sus tiempos.
+      const form = new FormData();
+      form.set("photo", file);
+      const mapperRequest = fetch("/api/protoboard", { method: "POST", body: form }).then(async response => {
+        const body: PhotoAnalysis<PhotoWire> = await response.json();
+        if (!response.ok) throw new Error(body.error ?? "No se pudo analizar la foto.");
+        return body;
+      });
+      const samRequest = analyzeWithSam(file, seconds => setMessage(`Protoboard analizado. Identificando componentes con SAM 3… ${seconds} s (la primera foto puede tardar más)`))
+        .catch(() => null);
+      const analysis = await mapperRequest;
+      if (!analysis.breadboard) {
+        setMessage("No se detectó un protoboard. Prueba con una foto donde se vea completo.");
+        return;
+      }
+      setMessage("Protoboard encontrado. Identificando componentes con SAM 3…");
+      const sam = await samRequest;
+
+      const fromSam = sam ? projectSamComponents(sam, analysis) : null;
+      const detections: DetectedPart[] = (fromSam ?? analysis.components.map((item): DetectedPart => ({
+        x: item.x, y: item.y, kind: kindFromDinoLabel(item.label), confidence: null,
+      }))).filter(item => item.kind && item.kind in specs);
+
+      const connections = new Map<string, { from: string; to: string; via: CanvasPoint[]; color?: string }>();
+      for (const wire of analysis.wires ?? []) {
+        const from = (wire.fromHole && BB_HOLE.has(wire.fromHole) ? wire.fromHole : photoHole(wire.from));
+        const to = (wire.toHole && BB_HOLE.has(wire.toHole) ? wire.toHole : photoHole(wire.to));
+        if (from && to && from !== to) {
+          connections.set([from, to].sort().join("/"), { from, to, via: wire.via, color: wire.color });
+        }
+      }
+      setCircuit(current => {
+        const board = makePart(current.parts, "breadboard", 480, 280);
+        const next = [...current.parts, board];
+        for (const { x, y, kind, confidence, samType } of detections) {
+          const part: Part = {
+            ...makePart(next, kind as Kind, board.x + x * BB_W, board.y + y * BB_H),
+            photo: { board: board.id, x, y, confidence, samType },
+          };
+          next.push(mountImportedPart(part, board));
+        }
+        const imported = Array.from(connections, ([key, { from, to, via, color }]) => ({
+          id: `${board.id}/${key}`,
+          from: { componentId: board.id, terminalId: from },
+          to: { componentId: board.id, terminalId: to },
+          photoRoute: via,
+          color,
+        }));
+        return { parts: next, wires: [...current.wires, ...imported] };
+      });
+      setPhoto({ url: URL.createObjectURL(file), sam });
+      setShowPhoto(false);
+      setSelectedIds([]);
+      setSelectedWireIds([]);
+      setPendingTerminal(null);
+      setResult(null);
+      setView("2d");
+      setMessage(fromSam
+        ? `Protoboard importado. Componentes identificados con SAM 3: ${detections.length}. Cables conectados: ${connections.size}. Puedes corregir el tipo de cada uno en la lista.`
+        : `Protoboard importado. SAM 3 no estuvo disponible: componentes provisionales ${detections.length}. Cables conectados: ${connections.size}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No se pudo importar la foto.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  // Cambia el tipo de un componente importado y lo vuelve a encajar en los agujeros.
+  function retypeDetected(id: string, kind: Kind) {
+    const old = parts.find(part => part.id === id);
+    const board = old?.photo && parts.find(part => part.id === old.photo!.board);
+    if (!old?.photo || !board || old.kind === kind) return;
+    const rest = parts.filter(part => part.id !== id);
+    const fresh = mountImportedPart({
+      ...makePart(rest, kind, board.x + old.photo.x * BB_W, board.y + old.photo.y * BB_H),
+      photo: { ...old.photo, corrected: true },
+    }, board);
+    setCircuit(current => ({
+      parts: [...current.parts.filter(part => part.id !== id), fresh],
+      wires: current.wires.filter(wire => wire.from.componentId !== id && wire.to.componentId !== id),
+    }));
+    setSelectedIds([fresh.id]);
+    setResult(null);
+    setMessage(`${id} ahora es ${specs[kind].name} (${fresh.id}).`);
+  }
+
+  function connectTerminal(ref: TerminalRef) {
+    setSelectedIds([ref.componentId]);
+    setSelectedWireIds([]);
+    setResult(null);
+    if (!pendingTerminal) {
+      setPendingTerminal(ref);
+      const hole = parts.some(part => part.id === ref.componentId && part.kind === "breadboard");
+      setMessage(`${hole ? `Agujero ${holeName(ref.terminalId)} seleccionado` : `Terminal ${ref.terminalId} seleccionada`}. Elige otra terminal para conectar.`);
+      return;
+    }
+    if (pendingTerminal.componentId === ref.componentId && pendingTerminal.terminalId === ref.terminalId) {
+      setPendingTerminal(null);
+      setMessage("Conexión cancelada.");
+      return;
+    }
+    const duplicate = wires.some(wire =>
+      (wire.from.componentId === pendingTerminal.componentId && wire.from.terminalId === pendingTerminal.terminalId && wire.to.componentId === ref.componentId && wire.to.terminalId === ref.terminalId) ||
+      (wire.to.componentId === pendingTerminal.componentId && wire.to.terminalId === pendingTerminal.terminalId && wire.from.componentId === ref.componentId && wire.from.terminalId === ref.terminalId),
+    );
+    setPendingTerminal(null);
+    if (duplicate) {
+      setMessage("Esas terminales ya están conectadas.");
+      return;
+    }
+    setWires(current => [...current, { id: nextWireId(current), from: pendingTerminal, to: ref }]);
+    setMessage("Cable conectado. Sigue con el circuito o simúlalo.");
+  }
+
+  function simulate() {
+    try {
+      const healthy = solveCircuit(parts, wires);
+      if (!healthy.success) {
+        setResult(healthy);
+        setMessage(healthy.errors[0] ?? "No se pudo resolver el circuito.");
+        return;
+      }
+      const failures: Record<string, FalloAutomatico> = {};
+      for (const measurement of healthy.components) {
+        const part = parts.find(item => item.id === measurement.componentId);
+        if (!part) continue;
+        if (part.kind === "led" && estadoLed(part, measurement) === "quemado") failures[part.id] = "led-burnt";
+        else {
+          const failure = detectarFalloAutomatico(part, measurement);
+          if (failure) failures[part.id] = failure;
+        }
+      }
+      const needsResimulation = Object.values(failures).some(failure => ["resistor-open", "potentiometer-open", "diode-short", "transistor-short"].includes(failure));
+      const solved = needsResimulation ? solveCircuit(parts, wires, failures) : healthy;
+      const nextResult: Result = {
+        ...solved,
+        automaticFailures: failures,
+        components: solved.components.map(component => {
+          const failure = failures[component.componentId];
+          if (failure === "active-buzzer-silent") return { ...component, measurements: { ...component.measurements, active: false } };
+          if (failure === "dc-motor-stalled") return { ...component, measurements: { ...component.measurements, stalled: true, rpm: 0 } };
+          if (failure === "inductor-saturated") return { ...component, measurements: { ...component.measurements, saturated: true } };
+          return component;
+        }),
+      };
+      setResult(nextResult);
+      const failureSummary = Object.entries(failures).map(([id, failure]) => `${id}: ${FALLA_NOMBRE[failure]}`).join("; ");
+      if (!solved.success) {
+        setMessage(failureSummary ? `Fallas detectadas: ${failureSummary}. ${solved.errors[0] ?? "El circuito falló al aplicar el estado."}` : solved.errors[0] ?? "No se pudo resolver el circuito.");
+        return;
+      }
+      if (failureSummary) {
+        setMessage(`Fallas detectadas: ${failureSummary}.`);
+        return;
+      }
+      const led = nextResult.components.find(component => component.type === "led");
+      const motor = nextResult.components.find(component => component.type === "dc-motor");
+      const buzzer = nextResult.components.find(component => component.type === "active-buzzer");
+      const sensor = nextResult.components.find(component => component.type === "ultrasonic");
+      const transistor = nextResult.components.find(component => component.type === "transistor-bjt");
+      if (led && led.current > 0.002) setMessage(`¡El LED está encendido! Corriente: ${(led.current * 1000).toFixed(1)} mA.`);
+      else if (motor?.measurements?.rpm) setMessage(`El motor gira a ${Number(motor.measurements.rpm).toFixed(0)} RPM.`);
+      else if (buzzer?.measurements?.active) setMessage("El buzzer está activo.");
+      else if (sensor?.measurements?.triggered) setMessage(`Eco detectado. Pulso: ${Number(sensor.measurements.echoPulseWidthMicroseconds).toFixed(0)} µs.`);
+      else if (transistor?.measurements?.conducting) setMessage("El transistor está conduciendo.");
+      else setMessage("Simulación terminada. Revisa la lectura del componente seleccionado.");
+    } catch (error) {
+      setResult(null);
+      setMessage(error instanceof Error ? error.message : "Revisa las conexiones del circuito.");
+    }
+  }
+
+  function changePart(partId: string, update: Partial<Part>) {
+    setParts(current => current.map(part => part.id === partId ? { ...part, ...update } : part));
+    setResult(null);
+    setMessage("Circuito modificado. Simula de nuevo para ver las lecturas.");
+  }
+
+  function movePart(partId: string, x: number, y: number, group?: symbol, boardAttachments?: ReadonlySet<string>) {
+    setParts(current => {
+      const part = current.find(item => item.id === partId);
+      if (!part) return current;
+      let point = snapToBoard(part, x, y, current);
+      if (part.kind === "breadboard") {
+        const attachedIds = boardAttachments ?? componentsMountedOnBoard(part.id, current);
+        const attachedParts = current.filter(item => attachedIds.has(item.id));
+        if (attachedParts.length) {
+          let minX = -Infinity;
+          let maxX = Infinity;
+          let minY = -Infinity;
+          let maxY = Infinity;
+          for (const attached of attachedParts) {
+            const [halfWidth, halfHeight] = specs[attached.kind].half ?? [80, 90];
+            minX = Math.max(minX, halfWidth - attached.x);
+            maxX = Math.min(maxX, 960 - halfWidth - attached.x);
+            minY = Math.max(minY, halfHeight - attached.y);
+            maxY = Math.min(maxY, 560 - halfHeight - attached.y);
+          }
+          point = {
+            x: part.x + Math.max(minX, Math.min(maxX, point.x - part.x)),
+            y: part.y + Math.max(minY, Math.min(maxY, point.y - part.y)),
+          };
+        }
+        const dx = point.x - part.x;
+        const dy = point.y - part.y;
+        if (dx === 0 && dy === 0) return current;
+        return current.map(item => item === part
+          ? { ...item, ...point }
+          : attachedIds.has(item.id) ? { ...item, x: item.x + dx, y: item.y + dy } : item);
+      }
+      if (point.x === part.x && point.y === part.y) return current;
+      return current.map(item => item === part ? { ...item, ...point } : item);
+    }, group);
+    setResult(null);
+    setMessage("Circuito modificado. Simula de nuevo para ver las lecturas.");
+  }
+
+  // A screen point in canvas units, through whichever view is showing; null outside it.
+  function canvasPoint(clientX: number, clientY: number): [number, number] | null {
+    if (view === "3d") return locate3d.current?.(clientX, clientY) ?? null;
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
+    return [((clientX - rect.left) / rect.width) * 960, ((clientY - rect.top) / rect.height) * 560];
+  }
+
+  // Tray tiles: a press that travels becomes a drag onto the canvas; a press that doesn't is a plain click.
+  function trayDown(event: PointerEvent<HTMLButtonElement>, kind: Kind) {
+    if (event.button !== 0) return;
+    skipClick.current = false;
+    trayDrag.current = { kind, x: event.clientX, y: event.clientY, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function trayMove(event: PointerEvent<HTMLButtonElement>) {
+    const drag = trayDrag.current;
+    if (!drag || (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5)) return;
+    drag.moved = true;
+    setGhost({ kind: drag.kind, x: event.clientX, y: event.clientY, over: canvasPoint(event.clientX, event.clientY) !== null });
+  }
+
+  function trayUp(event: PointerEvent<HTMLButtonElement>) {
+    const drag = trayDrag.current;
+    trayDrag.current = null;
+    setGhost(null);
+    if (!drag?.moved) return;
+    skipClick.current = true;
+    const at = canvasPoint(event.clientX, event.clientY);
+    if (at) addPart(drag.kind, at);
+    else setMessage("Suelta el componente dentro del área de trabajo.");
+  }
+
+  function trayCancel() {
+    trayDrag.current = null;
+    setGhost(null);
+  }
+
+  function selectPart(id: string, extend = false) {
+    setSelectedWireIds([]);
+    setSelectedIds(current => {
+      if (!extend) return [id];
+      return current.includes(id) ? current.filter(item => item !== id) : [...current, id];
+    });
+  }
+
+  function selectWire(id: string, extend = false) {
+    setSelectedIds([]);
+    setSelectedWireIds(current => {
+      if (!extend) return [id];
+      return current.includes(id) ? current.filter(item => item !== id) : [...current, id];
+    });
+    setMessage("Cable seleccionado. Pulsa Supr o Backspace para eliminarlo.");
+  }
+
+  function selectionPoint(event: PointerEvent<SVGSVGElement>): CanvasPoint | null {
+    const matrix = event.currentTarget.getScreenCTM();
+    if (!matrix) return null;
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    return { x: Math.max(0, Math.min(960, point.x)), y: Math.max(0, Math.min(560, point.y)) };
+  }
+
+  function getSelectionBox(event: PointerEvent<SVGSVGElement>, drag: NonNullable<typeof selectionDrag.current>): SelectionBox | null {
+    if (Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY) < 4) return null;
+    const point = selectionPoint(event);
+    if (!point) return null;
+    const { x, y } = point;
+    const { start } = drag;
+    return { x: Math.min(start.x, x), y: Math.min(start.y, y), width: Math.abs(x - start.x), height: Math.abs(y - start.y) };
+  }
+
+  function startBoxSelection(event: PointerEvent<SVGSVGElement>) {
+    if (event.button !== 0 || !event.isPrimary || selectionDrag.current) return;
+    const target = event.target as Element;
+    const boardId = event.shiftKey ? target.closest("[data-selection-board]")?.getAttribute("data-selection-board") ?? null : null;
+    if (!boardId && target !== event.currentTarget && !target.hasAttribute("data-selection-background")) return;
+    const start = selectionPoint(event);
+    if (!start) return;
+    selectionDrag.current = { pointerId: event.pointerId, start, clientX: event.clientX, clientY: event.clientY, extend: event.shiftKey, boardId };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    canvasRef.current?.focus({ preventScroll: true });
+  }
+
+  function moveBoxSelection(event: PointerEvent<SVGSVGElement>) {
+    const drag = selectionDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    setSelectionBox(getSelectionBox(event, drag));
+  }
+
+  function cancelBoxSelection() {
+    selectionDrag.current = null;
+    setSelectionBox(null);
+  }
+
+  function finishBoxSelection(event: PointerEvent<SVGSVGElement>) {
+    const drag = selectionDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    cancelBoxSelection();
+    const box = getSelectionBox(event, drag);
+    if (!box) {
+      if (drag.boardId) selectPart(drag.boardId, true);
+      else if (!drag.extend) {
+        setSelectedIds([]);
+        setSelectedWireIds([]);
+      }
+      return;
+    }
+    const inside = parts.filter(part => {
+      // Include the board only when the rectangle encloses it.
+      const [halfWidth, halfHeight] = part.kind === "breadboard" ? [BB_W / 2, BB_H / 2] : [0, 0];
+      return part.x - halfWidth >= box.x && part.x + halfWidth <= box.x + box.width
+        && part.y - halfHeight >= box.y && part.y + halfHeight <= box.y + box.height;
+    }).map(part => part.id);
+    setSelectedWireIds([]);
+    setSelectedIds(current => drag.extend ? [...new Set([...current, ...inside])] : inside);
+  }
+
+  function startDrag(event: PointerEvent<SVGGElement>, part: Part) {
+    if (event.button !== 0 || (event.target as Element).closest(".terminal-button")) return;
+    if (event.shiftKey && part.kind === "breadboard") return;
+    event.currentTarget.focus();
+    selectPart(part.id, event.shiftKey);
+    if (event.shiftKey) return;
+    const svg = svgRef.current;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width) * 960;
+    const y = ((event.clientY - rect.top) / rect.height) * 560;
+    dragOffset.current = [part.x - x, part.y - y];
+    dragGroup.current = Symbol();
+    boardDragAttachments.current = part.kind === "breadboard" ? componentsMountedOnBoard(part.id, parts) : null;
+    setDragging(part.id);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function onDrag(event: PointerEvent<SVGGElement>, partId: string) {
+    if (dragging !== partId || !svgRef.current) return;
+    const rect = svgRef.current.getBoundingClientRect();
+    movePart(partId, ((event.clientX - rect.left) / rect.width) * 960 + dragOffset.current[0], ((event.clientY - rect.top) / rect.height) * 560 + dragOffset.current[1], dragGroup.current, boardDragAttachments.current ?? undefined);
+  }
+
+  function finishDrag() {
+    dragGroup.current = undefined;
+    boardDragAttachments.current = null;
+    setDragging(null);
+  }
+
+  function removeSelected() {
+    if (!selectedIds.length && !selectedWireIds.length) return;
+    const ids = new Set(selectedIds);
+    const wireIds = new Set(selectedWireIds);
+    const count = ids.size + wireIds.size;
+    setCircuit(current => ({
+      parts: current.parts.filter(part => !ids.has(part.id)),
+      wires: current.wires.filter(wire =>
+        !wireIds.has(wire.id) && !ids.has(wire.from.componentId) && !ids.has(wire.to.componentId)),
+    }));
+    setSelectedIds([]);
+    setSelectedWireIds([]);
+    setPendingTerminal(current => current && ids.has(current.componentId) ? null : current);
+    setResult(null);
+    setMessage(count === 1 ? "Objeto eliminado." : `${count} objetos eliminados.`);
+  }
+
+  function restoreHistory(redo: boolean) {
+    if (redo ? !future.length : !past.length) return;
+    setEditor(current => {
+      const layout = redo ? current.future[0] : current.past.at(-1);
+      if (!layout) return current;
+      return {
+        layout,
+        past: redo ? [...current.past, current.layout] : current.past.slice(0, -1),
+        future: redo ? current.future.slice(1) : [current.layout, ...current.future],
+        selectedIds: [],
+      };
+    });
+    setSelectedWireIds([]);
+    setPendingTerminal(null);
+    setResult(null);
+    setMessage(redo ? "Cambio rehecho." : "Cambio deshecho.");
+    canvasRef.current?.focus({ preventScroll: true });
+  }
+
+  function copySelected(cut: boolean) {
+    const ids = new Set(selectedIds);
+    clipboard.current = {
+      parts: parts.filter(part => ids.has(part.id)),
+      wires: wires.filter(wire => ids.has(wire.from.componentId) && ids.has(wire.to.componentId)),
+    };
+    if (cut) removeSelected();
+    setMessage(cut ? "Selección cortada." : "Selección copiada.");
+    canvasRef.current?.focus({ preventScroll: true });
+  }
+
+  function pasteSelected() {
+    const copied = clipboard.current;
+    if (!copied?.parts.length) return;
+    setEditor(current => {
+      const { layout, selectedIds } = pasteLayout(current.layout, copied);
+      return { ...recordEdit(current, layout), selectedIds };
+    });
+    setSelectedWireIds([]);
+    setPendingTerminal(null);
+    setResult(null);
+    setMessage("Selección pegada.");
+    canvasRef.current?.focus({ preventScroll: true });
+  }
+
+  function handleShortcut(event: KeyboardEvent<HTMLElement>) {
+    if (event.defaultPrevented || event.repeat || event.altKey
+      || (event.target as Element).closest("input, textarea, select, [contenteditable]")) return;
+    const key = event.key.toLowerCase();
+    const modifier = event.ctrlKey || event.metaKey;
+    if (key === "escape") {
+      cancelBoxSelection();
+      setSelectedIds([]);
+      setSelectedWireIds([]);
+      setPendingTerminal(null);
+    }
+    if (dragGroup.current) return;
+    if (modifier && (key === "z" || key === "y")) {
+      event.preventDefault();
+      restoreHistory(key === "y" || event.shiftKey);
+    } else if (modifier && key === "a") {
+      event.preventDefault();
+      setSelectedIds(parts.map(part => part.id));
+      setSelectedWireIds([]);
+    } else if (modifier && (key === "x" || key === "c") && selectedIds.length) {
+      event.preventDefault();
+      copySelected(key === "x");
+    } else if (modifier && key === "v" && clipboard.current?.parts.length) {
+      event.preventDefault();
+      pasteSelected();
+    }
+  }
+
+  function renderPart(part: Part) {
+    const componentResult = result?.components.find(component => component.componentId === part.id);
+    const active = part.kind === "dc-motor" ? Number(componentResult?.measurements?.rpm) > 0 : part.kind === "active-buzzer" ? Boolean(componentResult?.measurements?.active) : false;
+    const scale = part.kind === "breadboard" ? 1 : COMPONENT_SCALE;
+    const wiredHoles = new Set([
+      ...wires.flatMap(wire => [wire.from, wire.to]).filter(end => end.componentId === part.id).map(end => end.terminalId),
+      ...directContacts.filter(contact => contact.to.componentId === part.id).map(contact => contact.to.terminalId),
+    ]);
+    const isSelected = selectedIds.includes(part.id);
+    return <g key={part.id} data-selection-board={part.kind === "breadboard" ? part.id : undefined} className={`placed-part${isSelected ? " part-selected" : ""}${dragging === part.id ? " part-dragging" : ""}`} transform={`translate(${part.x} ${part.y}) scale(${scale})`} onPointerDown={event => startDrag(event, part)} onPointerMove={event => onDrag(event, part.id)} onPointerUp={finishDrag} onPointerCancel={finishDrag} onLostPointerCapture={finishDrag} onKeyDown={event => {
+      if (event.target !== event.currentTarget) return;
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectPart(part.id, event.shiftKey);
+      }
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+        event.preventDefault();
+        const delta = event.shiftKey ? 20 : 8;
+        movePart(part.id, part.x + (event.key === "ArrowRight" ? delta : event.key === "ArrowLeft" ? -delta : 0), part.y + (event.key === "ArrowDown" ? delta : event.key === "ArrowUp" ? -delta : 0));
+      }
+    }} tabIndex={0} role="group" aria-label={`${specs[part.kind].name} ${part.id}${isSelected ? ", seleccionado" : ""}. Pulsa Enter para seleccionar y usa flechas para mover`}>
+      {part.kind === "breadboard"
+        ? <BreadboardArt wired={wiredHoles} pending={pendingTerminal?.componentId === part.id ? pendingTerminal.terminalId : null} />
+        : <ComponentArt part={part} lit={ledStates.get(part.id) === "encendido"} burnt={ledStates.get(part.id) === "quemado"} active={active} />}
+      {specs[part.kind].terminals.map(item => <line key={`lead-${item.id}`} className="component-lead" x1={item.ax} y1={item.ay} x2={item.x} y2={item.y} />)}
+      {specs[part.kind].terminals.map(item => {
+        const pending = pendingTerminal?.componentId === part.id && pendingTerminal.terminalId === item.id;
+        const connected = directContacts.some(contact => contact.from.componentId === part.id && contact.from.terminalId === item.id);
+        return <g key={item.id} className={`terminal-button${pending ? " terminal-pending" : ""}${connected ? " terminal-connected" : ""}`} transform={`translate(${item.x} ${item.y})`} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); connectTerminal({ componentId: part.id, terminalId: item.id }); }} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.stopPropagation(); connectTerminal({ componentId: part.id, terminalId: item.id }); } }} tabIndex={0} role="button" aria-label={`Conectar terminal ${item.id} de ${specs[part.kind].name} ${part.id}`}>
+          <circle r={isBoard(part.kind) ? 13 : 40} className="terminal-hit" /><circle r="5" className="terminal-dot" /><text className="terminal-label" x={item.labelX} y={item.labelY} textAnchor={item.anchor}>{item.name ?? item.id}</text>
+        </g>;
+      })}
+      {componentResult && <text className="component-readout" x="0" y="90">{(componentResult.voltage).toFixed(2)} V · {(componentResult.current * 1000).toFixed(1)} mA</text>}
+    </g>;
+  }
+
+  function controlLabel(part: Part) {
+    switch (part.kind) {
+      case "battery": return "Voltaje";
+      case "resistor": return "Resistencia";
+      case "led": case "diode": return "Caída directa";
+      case "capacitor": return "Capacitancia";
+      case "inductor": return "Inductancia";
+      case "potentiometer": return "Resistencia total";
+      case "ldr": return "Iluminación";
+      case "ultrasonic": return "Distancia";
+      case "dc-motor": case "active-buzzer": return "Voltaje nominal";
+      case "transistor": return "Ganancia β";
+      default: return "";
+    }
+  }
+
+  return (
+    <>
+    <main className="playground">
+      <section className="intro">
+        <span className="intro-eyebrow"><span className="live-dot" /> Playground · simulador básico</span>
+        <h1>Arma tu circuito</h1>
+        <p>Agrega componentes, conecta sus terminales y descubre qué pasa al cerrar el circuito.</p>
+      </section>
+
+      <section className="workspace" aria-label="Constructor de circuitos" onKeyDown={handleShortcut}>
+        <div className="work-topbar">
+          <div className="work-title"><span className="live-dot" /> Área de trabajo <span className="part-count">{parts.length} {parts.length === 1 ? "componente" : "componentes"}</span></div>
+          <div className="work-controls">
+            <input ref={photoInput} type="file" accept=".jpg,.jpeg,.png,.bmp,.webp" hidden onChange={event => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) void importPhoto(file);
+            }} />
+            <button type="button" className="import-photo-button" disabled={importing} onClick={() => photoInput.current?.click()}>
+              {importing ? "Analizando…" : "Importar foto"}
+            </button>
+            <button type="button" className="photo-toggle" aria-pressed={showPhoto} disabled={!photo} onClick={() => setShowPhoto(value => !value)}
+              title="Alterna entre el plano y la foto con la segmentación de SAM 3">
+              Ver foto segmentada
+            </button>
+            <button type="button" className="remove-button" disabled={!selectedIds.length && !selectedWireIds.length} onClick={() => {
+              removeSelected();
+              canvasRef.current?.focus();
+            }} title="Mayús + clic para seleccionar varios objetos. Retroceso o Supr para eliminar.">
+            Eliminar{selectedIds.length + selectedWireIds.length > 0 ? ` (${selectedIds.length + selectedWireIds.length})` : ""}
+            </button>
+            <div className="view-toggle" role="group" aria-label="Vista del área de trabajo">
+              {(["2d", "3d"] as const).map(option => <button key={option} aria-pressed={!showPhoto && view === option} onClick={() => { setView(option); setShowPhoto(false); }}>{option.toUpperCase()}</button>)}
+            </div>
+            <button className="run-button" onClick={simulate} disabled={!parts.length}><span aria-hidden="true">▶</span> Simular</button>
+          </div>
+        </div>
+
+        <div ref={canvasRef} tabIndex={-1} className={`canvas-wrap${ghost?.over ? " drop-target" : ""}`}>
+          {showPhoto && photo ? <PhotoOverlay url={photo.url} sam={photo.sam} /> : view === "3d" ? <Circuit3D parts={placed} wires={jumpers} mount={mount} selectedIds={selectedIds} pending={pendingTerminal} onSelect={(id, extend) => {
+            selectPart(id, extend);
+            canvasRef.current?.focus();
+          }} onTerminal={connectTerminal} onSelectWire={(id, extend) => {
+            selectWire(id, extend);
+            canvasRef.current?.focus();
+          }} onLocator={locate => { locate3d.current = locate; }} /> :
+          <svg ref={svgRef} className="circuit-canvas" viewBox="0 0 960 560" role="group"
+            aria-label="Área para colocar y conectar componentes. Arrastra desde un espacio vacío para seleccionar varios."
+            onPointerDown={startBoxSelection} onPointerMove={moveBoxSelection} onPointerUp={finishBoxSelection}
+            onPointerCancel={event => { if (selectionDrag.current?.pointerId === event.pointerId) cancelBoxSelection(); }}
+            onLostPointerCapture={event => { if (event.target === event.currentTarget && selectionDrag.current?.pointerId === event.pointerId) cancelBoxSelection(); }}
+          >
+            <defs><pattern id="dot-grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle className="dot-grid-dot" cx="1.5" cy="1.5" r="1" /></pattern></defs>
+            <rect width="960" height="560" fill="url(#dot-grid)" data-selection-background="" />
+            {/* Protoboards lie under everything; their holes go above the wires, the parts above both. */}
+            {parts.filter(part => part.kind === "breadboard").map(renderPart)}
+            {wires.map(wire => {
+              const from = parts.find(part => part.id === wire.from.componentId);
+              const to = parts.find(part => part.id === wire.to.componentId);
+              if (!from || !to) return null;
+              const [x1, y1] = terminalPoint(from, wire.from.terminalId);
+              const [x2, y2] = terminalPoint(to, wire.to.terminalId);
+              const mid = (x1 + x2) / 2;
+              const path = wire.photoRoute
+                ? `M${x1} ${y1}${wire.photoRoute.map(point => ` L${from.x + point.x * BB_W} ${from.y + point.y * BB_H}`).join("")} L${x2} ${y2}`
+                : `M${x1} ${y1} H${mid} V${y2} H${x2}`;
+              return <g key={wire.id} className={`wire-group${selectedWireIds.includes(wire.id) ? " wire-selected" : ""}`} onClick={event => selectWire(wire.id, event.shiftKey)} role="button" tabIndex={0} aria-label={`Seleccionar cable ${wire.id}`} onKeyDown={event => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                if (event.repeat) return;
+                selectWire(wire.id, event.shiftKey);
+              }}>
+                <path className={`wire${ledLit ? " wire-live" : ""}`} style={{ "--wire-color": wire.color } as CSSProperties} d={path} />
+                <path className="wire-hit" d={path} />
+              </g>;
+            })}
+            {parts.filter(part => part.kind === "breadboard").map(part => <g key={`${part.id}-holes`} transform={`translate(${part.x} ${part.y})`}>
+              <BreadboardHoles onHole={id => connectTerminal({ componentId: part.id, terminalId: id })} />
+            </g>)}
+            {parts.filter(part => part.kind !== "breadboard").map(renderPart)}
+            {parts.filter(part => part.photo).map(part => <text key={`${part.id}-confidence`} className="detection-label" x={part.x} y={part.y - (specs[part.kind].half?.[1] ?? 20) - 6} textAnchor="middle">
+              {describeDetection(part.photo!, part.kind)}
+            </text>)}
+            {!parts.length && <g className="empty-canvas" transform="translate(480 270)"><circle r="27" /><path d="M-9 0h18m-9-9v18" /><text y="58">Arrastra un componente aquí para comenzar</text></g>}
+            {selectionBox && <rect className="selection-box" {...selectionBox} aria-hidden="true" />}
+          </svg>}
+          <div className={`canvas-message${ledLit ? " message-success" : ""}`} role="status"><span className="message-indicator" />{message}</div>
+        </div>
+
+        <div className="work-bottom">
+          <div className="component-tray" aria-label="Agregar componentes: arrastra uno al área de trabajo o haz clic para agregarlo">
+            {groups.map(group => <div className="palette-group" key={group}>
+              <span className="tray-label">{group}</span>
+              {kinds.filter(kind => specs[kind].group === group).map(kind => <button key={kind} className="spotlight part-tile" aria-label={`Agregar ${specs[kind].name}`}
+                onPointerDown={event => trayDown(event, kind)} onPointerMove={trayMove} onPointerUp={trayUp} onPointerCancel={trayCancel}
+                onClick={() => { if (skipClick.current) skipClick.current = false; else addPart(kind); }}>
+                <PartPicture kind={kind} />
+                <span className="part-tile-name">{specs[kind].name}</span>
+              </button>)}
+            </div>)}
+          </div>
+          <div className="work-actions">
+            {parts.some(part => part.photo) && <div className="photo-detections" role="group" aria-label="Componentes detectados en la foto">
+              <strong>Detectados en la foto</strong>
+              {parts.filter(part => part.photo).map(part => <label key={part.id} className="photo-detection">
+                <span>{part.id}</span>
+                <select value={part.kind} onFocus={() => setSelectedIds([part.id])} onChange={event => retypeDetected(part.id, event.target.value as Kind)} aria-label={`Tipo de ${part.id}`}>
+                  {kinds.filter(kind => kind !== "breadboard" && !isBoard(kind)).map(kind => <option key={kind} value={kind}>{specs[kind].name}</option>)}
+                </select>
+                <span className="photo-confidence">{describeDetection(part.photo!, part.kind)}</span>
+              </label>)}
+            </div>}
+            {selected && (controlLabel(selected) || selected.kind === "switch" || selected.kind === "push-button") && <div className="selection-tools">
+              {controlLabel(selected) && <label>{controlLabel(selected)}
+                <span className="value-input"><input type="number" min="0.01" step={selected.kind === "transistor" ? "10" : selected.kind === "capacitor" || selected.kind === "inductor" ? "10" : "0.1"} value={selected.value} onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value) && value > 0) changePart(selected.id, { value }); }} aria-label={`${controlLabel(selected)} del componente`} /><span>{specs[selected.kind].unit}</span></span>
+              </label>}
+              {(selected.kind === "switch" || selected.kind === "push-button") && <button className="control-button" onClick={() => changePart(selected.id, { on: !selected.on })}>{selected.kind === "switch" ? (selected.on ? "Abrir switch" : "Cerrar switch") : (selected.on ? "Soltar pulsador" : "Pulsar")}</button>}
+              {selected.kind === "potentiometer" && <label>Posición <input className="position-slider" type="range" min="0" max="1" step="0.01" value={selected.position ?? 0.5} onChange={event => changePart(selected.id, { position: Number(event.target.value) })} aria-label="Posición del potenciómetro" /><span>{Math.round((selected.position ?? 0.5) * 100)}%</span></label>}
+              {selected.kind === "transistor" && <label>Tipo <select value={selected.polarity ?? "NPN"} onChange={event => changePart(selected.id, { polarity: event.target.value as "NPN" | "PNP" })}><option value="NPN">NPN</option><option value="PNP">PNP</option></select></label>}
+            </div>}
+            {selectedFailure && <p className="failure-readout">Fallo automático: {FALLA_NOMBRE[selectedFailure]}</p>}
+            {selectedResult && <div className="readout"><span className={`readout-led${ledStates.get(selected?.id ?? "") === "encendido" ? " readout-on" : ""}`} />{selectedResult.voltage.toFixed(2)} V&nbsp; · &nbsp;{(selectedResult.current * 1000).toFixed(1)} mA{typeof selectedResult.measurements?.rpm === "number" ? ` · ${selectedResult.measurements.rpm.toFixed(0)} RPM` : ""}{selectedResult.measurements?.active ? " · Activo" : ""}{selectedResult.measurements?.triggered ? ` · Eco ${Number(selectedResult.measurements.echoPulseWidthMicroseconds).toFixed(0)} µs` : ""}</div>}
+          </div>
+        </div>
+      </section>
+
+      <footer className="play-footer"><span><kbd>Agregar</kbd> Arrastra una pieza al área o haz clic en ella</span>{view === "3d"
+        ? <><span><kbd>Girar</kbd> Arrastra para mover la cámara</span><span><kbd>Piezas</kbd> Se mueven en modo 2D</span><span><kbd>Desplazar</kbd> Arrastra con clic derecho</span><span><kbd>Acercar</kbd> Ctrl o ⌘ con la rueda</span><span><kbd>Conectar</kbd> {mount === "loose" ? "Haz clic en dos patitas, puntas o agujeros" : "Haz clic en dos borneras o agujeros"}</span><span><kbd>Quitar cable</kbd> Haz clic en el cable</span></>
+        : <><span><kbd>Conectar</kbd> Selecciona dos terminales o agujeros</span><span><kbd>Mover</kbd> Arrastra o usa las flechas</span><span><kbd>Quitar cable</kbd> Selecciona el cable</span><span><kbd>Valores</kbd> Edita el componente seleccionado</span></>}
+        <span><kbd>Protoboard</kbd> Cada columna une a–e y f–j; cada riel va de punta a punta</span>
+        <span className="model-note"></span></footer>
+      {ghost && <div className={`drag-ghost${ghost.over ? " ghost-over" : ""}`} style={{ left: ghost.x, top: ghost.y }} aria-hidden="true"><PartPicture kind={ghost.kind} /></div>}
+    </main>
+    <Mascot courses={courses} components={assistantComponents} />
+    </>
+  );
+}

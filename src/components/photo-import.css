@@ -1,0 +1,8 @@
+.photo-overlay { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: auto; }
+.photo-overlay svg, .photo-overlay-plain { max-width: 100%; max-height: 100%; height: auto; border-radius: 8px; }
+.photo-overlay-note { margin: 8px 0 0; font-size: 0.85rem; opacity: 0.7; }
+.photo-toggle[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
+.photo-detections { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 0.85rem; }
+.photo-detection { display: inline-flex; gap: 6px; align-items: center; }
+.photo-confidence { opacity: 0.7; }
+.detection-label { font-size: 10px; font-weight: 600; fill: currentColor; pointer-events: none; paint-order: stroke; stroke: rgba(255, 255, 255, 0.75); stroke-width: 3px; }

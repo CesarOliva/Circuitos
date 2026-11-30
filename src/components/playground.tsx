@@ -34,7 +34,7 @@ import { BOARDS, specOfBoard, terminalPins, type BoardDesign } from "./simulador
 import "./playground.css";
 import "./photo-import.css";
 import { PhotoOverlay } from "./photo-overlay";
-import { analyzeWithSam, describeDetection, kindFromDinoLabel, projectSamComponents, type DetectedPart, type PhotoAnalysis, type PhotoMeta, type SamResult } from "./photo-import";
+import { analyzeWithSam, dropOnWires, kindFromDinoLabel, projectSamComponents, type DetectedPart, type PhotoAnalysis, type PhotoMeta, type SamResult } from "./photo-import";
 
 // three.js only loads once someone opens the 3D view.
 const Circuit3D = dynamic(() => import("./simulador3d/circuit"), {
@@ -686,7 +686,10 @@ export default function Playground({ courses }: { courses: Course[] }) {
       setMessage("Protoboard encontrado. Identificando componentes con SAM 3…");
       const sam = await samRequest;
 
-      const fromSam = sam ? projectSamComponents(sam, analysis) : null;
+      const projected = sam ? projectSamComponents(sam, analysis) : null;
+      // Los cables de DINO + OpenCV mandan: lo que SAM pone encima de un cable se descarta.
+      const checked = projected ? dropOnWires(projected, analysis.wires ?? []) : null;
+      const fromSam = checked?.kept ?? null;
       const detections: DetectedPart[] = (fromSam ?? analysis.components.map((item): DetectedPart => ({
         x: item.x, y: item.y, kind: kindFromDinoLabel(item.label), confidence: null,
       }))).filter(item => item.kind && item.kind in specs);
@@ -726,7 +729,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
       setResult(null);
       setView("2d");
       setMessage(fromSam
-        ? `Protoboard importado. Componentes identificados con SAM 3: ${detections.length}. Cables conectados: ${connections.size}. Puedes corregir el tipo de cada uno en la lista.`
+        ? `Protoboard importado. Componentes identificados con SAM 3: ${detections.length}. Cables conectados: ${connections.size}.${checked?.dropped ? ` Descartados por estar sobre un cable: ${checked.dropped}.` : ""} Puedes corregir el tipo de cada uno en la lista.`
         : `Protoboard importado. SAM 3 no estuvo disponible: componentes provisionales ${detections.length}. Cables conectados: ${connections.size}.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No se pudo importar la foto.");
@@ -1194,7 +1197,10 @@ export default function Playground({ courses }: { courses: Course[] }) {
               event.currentTarget.value = "";
               if (file) void importPhoto(file);
             }} />
-            <button type="button" className="import-photo-button" disabled={importing} onClick={() => photoInput.current?.click()}>
+            <button type="button" className="import-photo-button" disabled={importing} onClick={() => {
+              void fetch("/experiments/sam3/api/warmup", { method: "POST" }).catch(() => {}); // enciende la GPU mientras eliges la foto
+              photoInput.current?.click();
+            }}>
               {importing ? "Analizando…" : "Importar foto"}
             </button>
             <button type="button" className="photo-toggle" aria-pressed={showPhoto} disabled={!photo} onClick={() => setShowPhoto(value => !value)}
@@ -1256,9 +1262,6 @@ export default function Playground({ courses }: { courses: Course[] }) {
               <BreadboardHoles onHole={id => connectTerminal({ componentId: part.id, terminalId: id })} />
             </g>)}
             {parts.filter(part => part.kind !== "breadboard").map(renderPart)}
-            {parts.filter(part => part.photo).map(part => <text key={`${part.id}-confidence`} className="detection-label" x={part.x} y={part.y - (specs[part.kind].half?.[1] ?? 20) - 6} textAnchor="middle">
-              {describeDetection(part.photo!, part.kind)}
-            </text>)}
             {!parts.length && <g className="empty-canvas" transform="translate(480 270)"><circle r="27" /><path d="M-9 0h18m-9-9v18" /><text y="58">Arrastra un componente aquí para comenzar</text></g>}
             {selectionBox && <rect className="selection-box" {...selectionBox} aria-hidden="true" />}
           </svg>}
@@ -1285,7 +1288,6 @@ export default function Playground({ courses }: { courses: Course[] }) {
                 <select value={part.kind} onFocus={() => setSelectedIds([part.id])} onChange={event => retypeDetected(part.id, event.target.value as Kind)} aria-label={`Tipo de ${part.id}`}>
                   {kinds.filter(kind => kind !== "breadboard" && !isBoard(kind)).map(kind => <option key={kind} value={kind}>{specs[kind].name}</option>)}
                 </select>
-                <span className="photo-confidence">{describeDetection(part.photo!, part.kind)}</span>
               </label>)}
             </div>}
             {selected && (controlLabel(selected) || selected.kind === "switch" || selected.kind === "push-button") && <div className="selection-tools">

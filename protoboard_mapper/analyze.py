@@ -636,6 +636,8 @@ def detect_pin_headers(image: Image.Image) -> list[Detection]:
 
 def trace_wire(mask: np.ndarray) -> list[tuple[int, int]]:
     pixels = {tuple(point) for point in np.argwhere(mask)}
+    if not pixels:
+        return []
 
     def farthest(start: tuple[int, int]) -> tuple[tuple[int, int], dict]:
         frontier = deque([start])
@@ -650,8 +652,25 @@ def trace_wire(mask: np.ndarray) -> list[tuple[int, int]]:
                     frontier.append(neighbor)
         return point, parents
 
-    start, _ = farthest(min(pixels))
-    end, parents = farthest(start)
+    min_y = min(point[0] for point in pixels)
+    max_y = max(point[0] for point in pixels)
+    min_x = min(point[1] for point in pixels)
+    max_x = max(point[1] for point in pixels)
+    boundary = {
+        point for point in pixels
+        if point[0] in (min_y, max_y) or point[1] in (min_x, max_x)
+    }
+    candidates = boundary or pixels
+    best = None
+    for start in candidates:
+        end, parents = farthest(start)
+        distance = float(np.linalg.norm(np.subtract(end, start)))
+        if best is None or distance > best[0]:
+            best = (distance, start, end, parents)
+    if best is None:
+        return []
+    _, start, end, _ = best
+    _, parents = farthest(start)
     path = [end]
     while path[-1] != start:
         path.append(parents[path[-1]])
@@ -881,7 +900,7 @@ def wire_hole_at(
     ranked = sorted(
         (float(np.linalg.norm(point - tip)), name) for name, point in holes.items() if name not in used
     )
-    if not ranked or ranked[0][0] > pitch * 0.72:
+    if not ranked or ranked[0][0] > pitch * 1.05:
         return None
     distance, name = ranked[0]
     # When insulation stops between rows, use the direction of the visible tip.

@@ -1,7 +1,9 @@
 /* Landing. Usa los tokens de tema de globals.css, así funciona igual en claro y en oscuro. */
 
 .landing {
+  box-sizing: border-box;
   width: min(1200px, 100%);
+  overflow-x: clip;
   margin: 0 auto;
   padding: 0 48px 90px;
   color: var(--foreground);
@@ -393,6 +395,21 @@ body:has(.intro-screen[data-state="playing"]) :is(.hero-copy > *, .hw > span) {
 .cube span:nth-child(5) { transform: rotateX(90deg) translateZ(23px); }
 .cube span:nth-child(6) { transform: rotateX(-90deg) translateZ(23px); }
 
+/* Tutorial: pasos conectados como una pequeña lista de montaje. */
+.fv-tutorial svg { width: 150px; height: auto; }
+.tutorial-line,.tutorial-wire { stroke: var(--line-strong); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw-in 1.2s ease-in-out infinite alternate; }
+.tutorial-wire { stroke: var(--accent-bright); animation-delay: .4s; }
+.tutorial-step { fill: var(--accent-soft); stroke: var(--accent-bright); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: tutorial-pop 2.4s ease-in-out infinite; }
+.tutorial-step:nth-of-type(2) { animation-delay: .35s; }
+.tutorial-step:nth-of-type(3) { animation-delay: .7s; }
+.tutorial-check { stroke: var(--accent-bright); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw-in .8s ease-in-out infinite alternate; }
+.tutorial-part { fill: var(--surface-2); stroke: var(--accent-bright); stroke-width: 1.5; animation: tutorial-glow 2.4s ease-in-out infinite; }
+.tutorial-part:nth-of-type(2) { animation-delay: .35s; }
+.tutorial-part:nth-of-type(3) { animation-delay: .7s; }
+.tutorial-part:nth-of-type(4) { animation-delay: 1.05s; }
+@keyframes tutorial-pop { 0%, 65%, 100% { transform: scale(1); opacity: .72; } 18% { transform: scale(1.18); opacity: 1; } }
+@keyframes tutorial-glow { 0%, 65%, 100% { filter: none; } 18% { filter: drop-shadow(0 0 5px var(--accent-bright)); } }
+
 /* Fallos: un triángulo de alerta que se balancea en 3D y una grieta que se dibuja. */
 .fv-fault {
   perspective: 420px;
@@ -629,6 +646,7 @@ body:has(.intro-screen[data-state="playing"]) :is(.hero-copy > *, .hw > span) {
   .sim-led-glow,
   .carousel,
   .cube,
+  .fv-tutorial :is(.tutorial-line, .tutorial-wire, .tutorial-step, .tutorial-check, .tutorial-part),
   .fv-fault svg,
   .fault-crack,
   .feature-card:hover .feature-icon :is(path, rect),

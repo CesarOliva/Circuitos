@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type SetStateAction } from "react";
 import dynamic from "next/dynamic";
@@ -168,7 +168,22 @@ const specs: Record<Kind, ComponentSpec> = {
 };
 
 const groups: GroupName[] = ["Montaje", "Pasivos y controles", "Sensores y actuadores", "Semiconductores", "Microcontroladores"];
+type PartFilter = "Todos" | GroupName;
+const partFilters: PartFilter[] = ["Todos", ...groups];
+type LibraryTab = "Componentes" | "Ejemplos" | "Código";
 const kinds = Object.keys(specs) as Kind[];
+const examples = [
+  { name: "LED con batería", kinds: ["battery", "resistor", "led"] as Kind[], links: [[0, "+", 1, "1"], [1, "2", 2, "A"], [2, "K", 0, "-"]] as const },
+  { name: "LED con protoboard", kinds: ["battery", "resistor", "led"] as Kind[], links: [[0, "+", 1, "1"], [1, "2", 2, "A"], [2, "K", 0, "-"]] as const, powerRails: true },
+  { name: "Dos LED en serie", kinds: ["battery", "resistor", "led", "led"] as Kind[], links: [[0, "+", 1, "1"], [1, "2", 2, "A"], [2, "K", 3, "A"], [3, "K", 0, "-"]] as const },
+  { name: "LED en paralelo", kinds: ["battery", "resistor", "led", "led"] as Kind[], links: [[0, "+", 1, "1"], [1, "2", 2, "A"], [1, "2", 3, "A"], [2, "K", 0, "-"], [3, "K", 0, "-"]] as const },
+  { name: "Interruptor y LED", kinds: ["battery", "switch", "resistor", "led"] as Kind[], links: [[0, "+", 1, "1"], [1, "2", 2, "1"], [2, "2", 3, "A"], [3, "K", 0, "-"]] as const },
+  { name: "Pulsador y LED", kinds: ["battery", "push-button", "resistor", "led"] as Kind[], links: [[0, "+", 1, "1"], [1, "2", 2, "1"], [2, "2", 3, "A"], [3, "K", 0, "-"]] as const },
+  { name: "Potenciómetro y LED", kinds: ["battery", "potentiometer", "led"] as Kind[], links: [[0, "+", 1, "A"], [1, "W", 2, "A"], [2, "K", 0, "-"]] as const },
+  { name: "Semáforo de tres LED", kinds: ["battery", "resistor", "led", "led", "led"] as Kind[], links: [[0, "+", 1, "1"], [1, "2", 2, "A"], [1, "2", 3, "A"], [1, "2", 4, "A"], [2, "K", 0, "-"], [3, "K", 0, "-"], [4, "K", 0, "-"]] as const },
+  { name: "Motor con interruptor", kinds: ["battery", "switch", "dc-motor"] as Kind[], links: [[0, "+", 1, "1"], [1, "2", 2, "+"], [2, "-", 0, "-"]] as const },
+  { name: "Alarma ultrasónica", kinds: ["battery", "ultrasonic", "active-buzzer"] as Kind[], links: [[0, "+", 1, "VCC"], [0, "-", 1, "GND"], [1, "TRIG", 2, "+"], [1, "GND", 2, "-"]] as const },
+];
 const initialParts: Part[] = [];
 const photoPartKinds = ["resistor", "led", "diode", "capacitor"] as const;
 
@@ -605,6 +620,16 @@ export default function Playground({ courses }: { courses: Course[] }) {
   const [message, setMessage] = useState("Arrastra componentes al área de trabajo. Acerca sus patas a los agujeros de la protoboard para conectarlas sin cable.");
   const [dragging, setDragging] = useState<string | null>(null);
   const [view, setView] = useState<"2d" | "3d">("2d");
+  const [partFilter, setPartFilter] = useState<PartFilter>("Todos");
+  const [libraryTab, setLibraryTab] = useState<LibraryTab | "Código">("Componentes");
+  const [sketch, setSketch] = useState(`void setup() {\n  pinMode(13, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(13, HIGH);\n  delay(500);\n  digitalWrite(13, LOW);\n  delay(500);\n}`);
+  const [sketchBoard, setSketchBoard] = useState<"arduino-uno-r3" | "esp32-devkit-v1">("arduino-uno-r3");
+  const [sketchRunning, setSketchRunning] = useState(false);
+  const [sketchOutput, setSketchOutput] = useState("");
+  const [guidedExample, setGuidedExample] = useState<number | null>(null);
+  const [guidedStep, setGuidedStep] = useState(0);
+  const [selectedExample, setSelectedExample] = useState<number | null>(null);
+  const [exampleGhost, setExampleGhost] = useState<{ index: number; x: number; y: number; over: boolean } | null>(null);
   const mount: Mount = "loose";
   const [importing, setImporting] = useState(false);
   const [ghost, setGhost] = useState<{ kind: Kind; x: number; y: number; over: boolean } | null>(null);
@@ -622,6 +647,8 @@ export default function Playground({ courses }: { courses: Course[] }) {
   const dragOffset = useRef<[number, number]>([0, 0]);
   const boardDragAttachments = useRef<Set<string> | null>(null);
   const trayDrag = useRef<{ kind: Kind; x: number; y: number; moved: boolean } | null>(null);
+  const exampleDrag = useRef<{ index: number; x: number; y: number; moved: boolean } | null>(null);
+  const skipExampleClick = useRef(false);
   const skipClick = useRef(false);
   const locate3d = useRef<Locate | null>(null);
   const selected = selectedIds.length === 1 ? parts.find(part => part.id === selectedIds[0]) ?? null : null;
@@ -671,6 +698,89 @@ export default function Playground({ courses }: { courses: Course[] }) {
     });
     setResult(null);
     setMessage(kind === "breadboard" ? "Protoboard añadida. Por dentro, cada columna une sus agujeros a–e y f–j, y cada riel va de punta a punta." : isBoard(kind) ? `${spec.name} añadida. Cablea sus pines; el circuito no la resuelve.` : `${spec.name} añadido. Conecta sus terminales.`);
+  }
+
+  function loadExample(index: number, step = -1) {
+    const example = examples[index];
+    const shownCount = step < 0 ? example.kinds.length : Math.min(example.kinds.length, step);
+    const board = makePart([], "breadboard", 520, 280);
+    const nextParts: Part[] = [board];
+    const exampleParts: Part[] = [];
+    for (const [partIndex, kind] of example.kinds.slice(0, shownCount).entries()) {
+      const part = makePart(nextParts, kind, 250, board.y);
+      if (kind !== "battery") {
+        const [pinX, pinY] = terminalPoint(part, specs[kind].terminals[0].id);
+        const column = 3 + (partIndex - 1) * 7;
+        part.x += board.x + bbX(column) - pinX;
+        part.y += board.y + bbY("d") - pinY;
+      }
+      nextParts.push(part);
+      exampleParts.push(part);
+    }
+
+    const contacts = contactsOnBoard(nextParts);
+    const powerRails = "powerRails" in example && example.powerRails;
+    const railEndpoint = (sign: "+" | "-", column: number): TerminalRef => ({
+      componentId: board.id, terminalId: `top${sign}${column}`,
+    });
+    function exampleEndpoint(part: Part, terminalId: string): TerminalRef {
+      if (powerRails && part.kind === "battery" && (terminalId === "+" || terminalId === "-")) {
+        return railEndpoint(terminalId, 3);
+      }
+      const contact = contacts.find(({ from }) => from.componentId === part.id && from.terminalId === terminalId);
+      // Row e shares the strip with the mounted pin in row d and leaves its hole accessible.
+      return contact
+        ? { componentId: board.id, terminalId: `e${contact.to.terminalId.slice(1)}` }
+        : { componentId: part.id, terminalId };
+    }
+
+    const nextWires: Wire[] = example.links.filter(([fromIndex, , toIndex]) => fromIndex < shownCount && toIndex < shownCount).map(([fromIndex, fromTerminal, toIndex, toTerminal], wireIndex) => ({
+      id: `W${wireIndex + 1}`,
+      from: exampleEndpoint(exampleParts[fromIndex], fromTerminal),
+      to: exampleEndpoint(exampleParts[toIndex], toTerminal),
+    }));
+    const battery = exampleParts[0];
+    if (powerRails && battery) {
+      for (const sign of ["+", "-"] as const) {
+        nextWires.push({
+          id: nextWireId(nextWires),
+          from: { componentId: battery.id, terminalId: sign },
+          to: railEndpoint(sign, 1),
+        });
+      }
+    }
+    setEditor(current => ({ ...recordEdit(current, { parts: nextParts, wires: nextWires }), selectedIds: [] }));
+    setSelectedWireIds([]); setPendingTerminal(null); setResult(null); setView("2d");
+    setGuidedExample(step < 0 ? null : index); setGuidedStep(step);
+    const addedKind = example.kinds[shownCount - 1] ?? "breadboard";
+    setMessage(step < 0 ? `Ejemplo «${example.name}» cargado.` : `Paso ${step + 1}: ${specs[addedKind].name} en el montaje.`);
+  }
+
+  async function runSketch() {
+    setSketchRunning(true);
+    setSketchOutput("Compilando y ejecutando sketch…");
+    try {
+      const response = await fetch("/api/sketch", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ board: sketchBoard, sketch }),
+      });
+      const text = await response.text();
+      let formatted = text;
+      try {
+        const payload: unknown = JSON.parse(text);
+        if (typeof payload === "object" && payload !== null && "diagnostics" in payload && Array.isArray(payload.diagnostics)) {
+          formatted = payload.diagnostics.map(item => typeof item === "object" && item !== null && "message" in item ? String(item.message) : "").filter(Boolean).join("\n");
+          if ("serial" in payload && Array.isArray(payload.serial)) formatted += `\n${payload.serial.map(item => typeof item === "object" && item !== null && "text" in item ? String(item.text) : "").filter(Boolean).join("\n")}`;
+          if ("errors" in payload && Array.isArray(payload.errors)) formatted += `\n${payload.errors.join("\n")}`;
+          if (response.ok && !formatted.trim()) formatted = "Sketch ejecutado sin mensajes de compilación ni salida serie.";
+        }
+      } catch { /* Show the server response as received. */ }
+      setSketchOutput(formatted.trim() || `La ejecución terminó con estado ${response.status}.`);
+    } catch (error) {
+      setSketchOutput(error instanceof Error ? error.message : "No se pudo ejecutar el sketch.");
+    } finally {
+      setSketchRunning(false);
+    }
   }
 
   async function importPhoto(file: File) {
@@ -917,6 +1027,37 @@ export default function Playground({ courses }: { courses: Course[] }) {
   function trayCancel() {
     trayDrag.current = null;
     setGhost(null);
+  }
+
+  function examplePointerDown(event: PointerEvent<HTMLButtonElement>, index: number) {
+    if (event.button !== 0) return;
+    exampleDrag.current = { index, x: event.clientX, y: event.clientY, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function examplePointerMove(event: PointerEvent<HTMLButtonElement>) {
+    const drag = exampleDrag.current;
+    if (!drag || (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5)) return;
+    drag.moved = true;
+    setExampleGhost({ index: drag.index, x: event.clientX, y: event.clientY, over: canvasPoint(event.clientX, event.clientY) !== null });
+  }
+
+  function examplePointerUp(event: PointerEvent<HTMLButtonElement>) {
+    const drag = exampleDrag.current;
+    exampleDrag.current = null;
+    setExampleGhost(null);
+    if (!drag?.moved) return;
+    skipExampleClick.current = true;
+    if (canvasPoint(event.clientX, event.clientY)) {
+      loadExample(drag.index);
+      setSelectedExample(drag.index);
+      setLibraryTab("Ejemplos");
+    } else setMessage("Suelta el ejemplo dentro del área de trabajo.");
+  }
+
+  function examplePointerCancel() {
+    exampleDrag.current = null;
+    setExampleGhost(null);
   }
 
   function selectPart(id: string, extend = false) {
@@ -1174,9 +1315,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
     <>
     <main className="playground">
       <section className="intro">
-        <span className="intro-eyebrow"><span className="live-dot" /> Playground · simulador básico</span>
         <h1>Arma tu circuito</h1>
-        <p>Agrega componentes, conecta sus terminales y descubre qué pasa al cerrar el circuito.</p>
       </section>
 
       <section className="workspace" aria-label="Constructor de circuitos" onKeyDown={handleShortcut}>
@@ -1200,11 +1339,58 @@ export default function Playground({ courses }: { courses: Course[] }) {
             <div className="view-toggle" role="group" aria-label="Vista del área de trabajo">
               {(["2d", "3d"] as const).map(option => <button key={option} aria-pressed={view === option} onClick={() => setView(option)}>{option.toUpperCase()}</button>)}
             </div>
+            <button type="button" className="code-open-button" aria-pressed={libraryTab === "Código"} onClick={() => setLibraryTab(libraryTab === "Código" ? "Componentes" : "Código")}>Código</button>
             <button className="run-button" onClick={simulate} disabled={!parts.length}><span aria-hidden="true">▶</span> Simular</button>
           </div>
         </div>
 
-        <div ref={canvasRef} tabIndex={-1} className={`canvas-wrap${ghost?.over ? " drop-target" : ""}`}>
+        <div className="workspace-body">
+        <aside className="library-sidebar" aria-label="Biblioteca del simulador">
+          <div className="library-tabs" role="tablist" aria-label="Biblioteca">
+            {(["Componentes", "Ejemplos"] as const).map(tab => <button type="button" role="tab" aria-selected={libraryTab === tab} className="library-tab" key={tab} onClick={() => setLibraryTab(tab)}>{tab}</button>)}
+          </div>
+          {libraryTab === "Componentes" ? <div className="component-tray" aria-label="Agregar componentes: arrastra uno al área de trabajo o haz clic para agregarlo">
+            <label className="part-filter-select-label">Tipo de componente
+              <select className="part-filter-select" aria-label="Filtrar componentes por tipo" value={partFilter} onChange={event => setPartFilter(partFilters.find(filter => filter === event.target.value) ?? "Todos")}>
+                {partFilters.map(filter => <option key={filter} value={filter}>{filter}</option>)}
+              </select>
+            </label>
+            <div className="palette-group" aria-label={partFilter === "Todos" ? "Todos los componentes" : partFilter}>
+              {kinds.filter(kind => partFilter === "Todos" || specs[kind].group === partFilter).map(kind => <button key={kind} className="spotlight part-tile" aria-label={`Agregar ${specs[kind].name}`}
+                onPointerDown={event => trayDown(event, kind)} onPointerMove={trayMove} onPointerUp={trayUp} onPointerCancel={trayCancel}
+                onClick={() => { if (skipClick.current) skipClick.current = false; else addPart(kind); }}>
+                <PartPicture kind={kind} /><span className="part-tile-name">{specs[kind].name}</span>
+              </button>)}
+            </div>
+          </div> : libraryTab === "Ejemplos" ? <div className="example-list">
+            {examples.map((example, index) => <article className={`example-card${selectedExample === index ? " example-card-selected" : ""}`} key={example.name}>
+              <button type="button" className="example-select" aria-expanded={selectedExample === index} onPointerDown={event => examplePointerDown(event, index)} onPointerMove={examplePointerMove} onPointerUp={examplePointerUp} onPointerCancel={examplePointerCancel} onClick={() => { if (skipExampleClick.current) skipExampleClick.current = false; else setSelectedExample(selectedExample === index ? null : index); }}>
+                <span className="example-preview" aria-hidden="true"><svg viewBox="0 0 220 82">
+                  <g><rect x="8" y="11" width="204" height="60" rx="6" className="example-board"/><path d="M20 25h180M20 57h180" className="example-board-rail"/>{Array.from({ length: 18 }, (_, hole) => <circle key={hole} cx={24 + hole * 10} cy="40" r="1.5" className="example-board-hole"/>)}</g>
+                  <path d="M28 40h35m25 0h35m25 0h42" className="example-wire"/>
+                  {example.kinds.slice(0, 4).map((kind, partIndex) => <g key={`${kind}-${partIndex}`} transform={`translate(${34 + partIndex * 48} 40)`}><circle r="13" className={`example-part example-part-${kind}`}/><foreignObject x="-10" y="-10" width="20" height="20"><PartPicture kind={kind}/></foreignObject></g>)}
+                </svg></span>
+                <strong>{String(index + 1).padStart(2, "0")} · {example.name}</strong><span>Con protoboard</span>
+              </button>
+              {selectedExample === index && <div className="example-choices"><button type="button" onClick={() => loadExample(index)}>Ver completo</button><button type="button" onClick={() => loadExample(index, 0)}>Paso a paso</button></div>}
+            </article>)}
+            {guidedExample !== null && <div className="guided-card"><strong>{examples[guidedExample].name}</strong><p>Paso {guidedStep + 1} de {examples[guidedExample].kinds.length + 1}.</p><button type="button" onClick={() => {
+              const nextStep = guidedStep + 1;
+              if (nextStep > examples[guidedExample].kinds.length) { loadExample(guidedExample); return; }
+              loadExample(guidedExample, nextStep);
+            }}>Siguiente paso</button><button type="button" onClick={() => setGuidedExample(null)}>Salir de la guía</button></div>}
+          </div> : <div className="sketch-editor">
+            <label>Placa
+              <select value={sketchBoard} onChange={event => setSketchBoard(event.target.value === "esp32-devkit-v1" ? "esp32-devkit-v1" : "arduino-uno-r3")}>
+                <option value="arduino-uno-r3">Arduino Uno R3</option><option value="esp32-devkit-v1">ESP32 DevKit V1</option>
+              </select>
+            </label>
+            <textarea spellCheck={false} aria-label="Código Arduino" value={sketch} onChange={event => setSketch(event.target.value)} />
+            <button type="button" className="run-button sketch-run" onClick={() => void runSketch()} disabled={sketchRunning}>{sketchRunning ? "Ejecutando…" : "Compilar y ejecutar"}</button>
+            <pre className="sketch-output" role="status">{sketchOutput || "La compilación y la salida del sketch aparecerán aquí."}</pre>
+          </div>}
+        </aside>
+        <div ref={canvasRef} tabIndex={-1} className={`canvas-wrap${ghost?.over || exampleGhost?.over ? " drop-target" : ""}`}>
           {view === "3d" ? <Circuit3D parts={placed} wires={jumpers} mount={mount} selectedIds={selectedIds} pending={pendingTerminal} onSelect={(id, extend) => {
             selectPart(id, extend);
             canvasRef.current?.focus();
@@ -1253,17 +1439,6 @@ export default function Playground({ courses }: { courses: Course[] }) {
         </div>
 
         <div className="work-bottom">
-          <div className="component-tray" aria-label="Agregar componentes: arrastra uno al área de trabajo o haz clic para agregarlo">
-            {groups.map(group => <div className="palette-group" key={group}>
-              <span className="tray-label">{group}</span>
-              {kinds.filter(kind => specs[kind].group === group).map(kind => <button key={kind} className="spotlight part-tile" aria-label={`Agregar ${specs[kind].name}`}
-                onPointerDown={event => trayDown(event, kind)} onPointerMove={trayMove} onPointerUp={trayUp} onPointerCancel={trayCancel}
-                onClick={() => { if (skipClick.current) skipClick.current = false; else addPart(kind); }}>
-                <PartPicture kind={kind} />
-                <span className="part-tile-name">{specs[kind].name}</span>
-              </button>)}
-            </div>)}
-          </div>
           <div className="work-actions">
             {selected && <div className="selection-tools">
               <button className="control-button" onClick={() => rotatePart(selected.id)} aria-label={`Girar ${specs[selected.kind].name} 90 grados en sentido horario`} title="Girar 90° en sentido horario">Girar 90° ↻</button>
@@ -1278,6 +1453,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
             {selectedResult && <div className="readout"><span className={`readout-led${ledStates.get(selected?.id ?? "") === "encendido" ? " readout-on" : ""}`} />{selectedResult.voltage.toFixed(2)} V&nbsp; · &nbsp;{(selectedResult.current * 1000).toFixed(1)} mA{typeof selectedResult.measurements?.rpm === "number" ? ` · ${selectedResult.measurements.rpm.toFixed(0)} RPM` : ""}{selectedResult.measurements?.active ? " · Activo" : ""}{selectedResult.measurements?.triggered ? ` · Eco ${Number(selectedResult.measurements.echoPulseWidthMicroseconds).toFixed(0)} µs` : ""}</div>}
           </div>
         </div>
+        </div>
       </section>
 
       <footer className="play-footer"><span><kbd>Agregar</kbd> Arrastra una pieza al área o haz clic en ella</span>{view === "3d"
@@ -1287,6 +1463,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
         <span><kbd>Protoboard</kbd> Cada columna une a–e y f–j; cada riel va de punta a punta</span>
         <span className="model-note"></span></footer>
       {ghost && <div className={`drag-ghost${ghost.over ? " ghost-over" : ""}`} style={{ left: ghost.x, top: ghost.y }} aria-hidden="true"><PartPicture kind={ghost.kind} /></div>}
+      {exampleGhost && <div className={`example-drag-ghost${exampleGhost.over ? " ghost-over" : ""}`} style={{ left: exampleGhost.x, top: exampleGhost.y }} aria-hidden="true">{examples[exampleGhost.index].name}</div>}
     </main>
     <Mascot courses={courses} components={assistantComponents} connections={assistantConnections} />
     </>

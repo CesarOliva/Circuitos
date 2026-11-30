@@ -17,9 +17,12 @@ interface SuggestedProject {
 }
 
 interface SuggestedProjectsCache {
-  componentsKey: string;
+  circuitKey: string;
   projects: SuggestedProject[];
 }
+
+type TerminalRef = { componentId: string; terminalId: string };
+type CircuitConnection = { from: TerminalRef; to: TerminalRef };
 
 const GREETING = "¡Hola! Soy Chip, tu asistente de cursos. Pronto podré responder tus dudas con IA. Por ahora, elige un curso o escribe tu pregunta.";
 
@@ -44,7 +47,7 @@ function getApiError(value: unknown) {
 }
 
 // Mascota flotante con chat. Las respuestas salen de replyTo (ver assistant.ts).
-export function Mascot({ courses, components }: { courses: Course[]; components?: string[] }) {
+export function Mascot({ courses, components, connections = [] }: { courses: Course[]; components?: string[]; connections?: CircuitConnection[] }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([{
     from: "bot",
@@ -87,13 +90,13 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
 
     setThinking(true);
     try {
-      const componentsKey = JSON.stringify(components);
-      let projects = suggestedProjects?.componentsKey === componentsKey ? suggestedProjects.projects : null;
+      const circuitKey = JSON.stringify({ components, connections });
+      let projects = suggestedProjects?.circuitKey === circuitKey ? suggestedProjects.projects : null;
       if (!projects) {
         const response = await fetch("/api/projects/suggest", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ components }),
+          body: JSON.stringify({ components, connections }),
         });
         let payload: unknown;
         try {
@@ -105,7 +108,7 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
         if (!response.ok) throw new Error(getApiError(payload));
         if (!isProjectsResponse(payload)) throw new Error("El servidor devolvió sugerencias con formato inválido.");
         projects = payload.projects;
-        setSuggestedProjects({ componentsKey, projects });
+        setSuggestedProjects({ circuitKey, projects });
       }
 
       const reply = action === "identify"

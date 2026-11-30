@@ -34,6 +34,7 @@ export interface Placed {
   spec: ModelSpec;
   x: number;
   y: number;
+  rotation: 0 | 1 | 2 | 3;
   glow: boolean;
   burnt?: boolean;
 }
@@ -81,17 +82,30 @@ function nearestHoleAlignment(part: Placed, boards: Placed[]) {
   const pins = PLAYGROUND_PIN_POSITIONS[part.spec.type];
   if (!pins || !boards.length) return undefined;
   let nearest: { x: number; y: number; dx: number; dy: number; distance: number } | null = null;
-  for (const [dx, dy] of pins) for (const board of boards) for (const hole of BB_HOLES) {
-    const x = board.x + hole.x;
-    const y = board.y + hole.y;
-    const distance = Math.hypot(part.x + dx - x, part.y + dy - y);
-    if (!nearest || distance < nearest.distance) nearest = { x, y, dx, dy, distance };
+  for (const [dx, dy] of pins) {
+    const [rotatedX, rotatedY] = rotateCanvasOffset(dx, dy, part.rotation);
+    for (const board of boards) for (const hole of BB_HOLES) {
+      const [holeXOffset, holeYOffset] = rotateCanvasOffset(hole.x, hole.y, board.rotation);
+      const x = board.x + holeXOffset;
+      const y = board.y + holeYOffset;
+      const distance = Math.hypot(part.x + rotatedX - x, part.y + rotatedY - y);
+      if (!nearest || distance < nearest.distance) nearest = { x, y, dx: rotatedX, dy: rotatedY, distance };
+    }
   }
   if (!nearest || nearest.distance > BB_PITCH) return undefined;
   return {
     offset: [nearest.x - part.x - nearest.dx, nearest.y - part.y - nearest.dy] as [number, number],
     pinTargets: pins,
   };
+}
+
+function rotateCanvasOffset(x: number, y: number, rotation: number): [number, number] {
+  switch (rotation % 4) {
+    case 1: return [-y, x];
+    case 2: return [-x, -y];
+    case 3: return [y, -x];
+    default: return [x, y];
+  }
 }
 
 function roundedRect(w: number, d: number, r: number) {
@@ -213,6 +227,7 @@ class Table {
         slot = undefined;
       }
       slot ??= this.place(part.spec, mount, key, Boolean(part.burnt), pinTargets);
+      slot.group.rotation.y = -part.rotation * Math.PI / 2;
       slot.group.position.copy(toTable(part.x + (alignment?.offset[0] ?? 0), part.y + (alignment?.offset[1] ?? 0))).setY(slot.lift);
       slot.mark.visible = selectedIds.includes(id);
       for (const material of slot.epoxy) material.emissiveIntensity = part.glow ? 2.6 : 0.35;
@@ -223,7 +238,9 @@ class Table {
     const wireKey = JSON.stringify(wires.map(wire => [
       wire.id, wire.from, wire.to, wire.live, wire.selected,
       this.slots.get(wire.from.componentId)?.group.position.toArray(),
+      this.slots.get(wire.from.componentId)?.group.rotation.y,
       this.slots.get(wire.to.componentId)?.group.position.toArray(),
+      this.slots.get(wire.to.componentId)?.group.rotation.y,
       this.slots.get(wire.from.componentId)?.built.ends.get(wire.from.terminalId)?.toArray(),
       this.slots.get(wire.to.componentId)?.built.ends.get(wire.to.terminalId)?.toArray(),
     ]));
@@ -295,9 +312,11 @@ class Table {
     const end = slot?.built.ends.get(terminalId);
     if (!slot || !end) return null;
     const exit = slot.built.exit;
+    const rotation = slot.group.rotation.y;
+    const axis = new THREE.Vector3(0, 1, 0);
     return {
-      at: new THREE.Vector3(end.x, end.z, end.y).add(slot.group.position),
-      out: exit ? new THREE.Vector3(exit.x, exit.z, exit.y) : new THREE.Vector3(0, 4, 7),
+      at: new THREE.Vector3(end.x, end.z, end.y).applyAxisAngle(axis, rotation).add(slot.group.position),
+      out: (exit ? new THREE.Vector3(exit.x, exit.z, exit.y) : new THREE.Vector3(0, 4, 7)).applyAxisAngle(axis, rotation),
       upright: Boolean(exit),
     };
   }

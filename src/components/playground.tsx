@@ -49,6 +49,7 @@ type Part = {
   kind: Kind;
   x: number;
   y: number;
+  rotation: 0 | 1 | 2 | 3;
   value: number;
   on?: boolean;
   position?: number;
@@ -193,6 +194,7 @@ function makePart(parts: Part[], kind: Kind, x: number, y: number): Part {
   return {
     id: `${spec.prefix}${count}`, kind,
     ...clampTo(kind, x, y),
+    rotation: 0,
     value: spec.value,
     ...(kind === "switch" || kind === "push-button" ? { on: false } : {}),
     ...(kind === "potentiometer" ? { position: 0.5 } : {}),
@@ -221,8 +223,8 @@ function pasteLayout(layout: CircuitLayout, copied: CircuitLayout) {
   const wires = [...layout.wires];
   const ids = new Map<string, string>();
   // Move the group together. Use the opposite direction when it is already at an edge.
-  const forward = copied.parts.map(part => clampTo(part.kind, part.x + 24, part.y + 24));
-  const backward = copied.parts.map(part => clampTo(part.kind, part.x - 24, part.y - 24));
+  const forward = copied.parts.map(part => clampTo(part.kind, part.x + 24, part.y + 24, part.rotation));
+  const backward = copied.parts.map(part => clampTo(part.kind, part.x - 24, part.y - 24, part.rotation));
   const dx = Math.min(...forward.map((point, index) => point.x - copied.parts[index].x))
     || Math.max(...backward.map((point, index) => point.x - copied.parts[index].x));
   const dy = Math.min(...forward.map((point, index) => point.y - copied.parts[index].y))
@@ -253,14 +255,30 @@ function setValue(part: Part, value: number) {
 function terminalPoint(part: Part, id: string): [number, number] {
   const { x, y } = part.kind === "breadboard" ? BB_HOLE.get(id)! : specs[part.kind].terminals.find(item => item.id === id)!;
   const scale = part.kind === "breadboard" ? 1 : COMPONENT_SCALE;
-  return [part.x + x * scale, part.y + y * scale];
+  const [rx, ry] = rotateOffset(x, y, part.rotation);
+  return [part.x + rx * scale, part.y + ry * scale];
+}
+
+function rotateOffset(x: number, y: number, rotation: number): [number, number] {
+  switch (rotation % 4) {
+    case 1: return [-y, x];
+    case 2: return [-x, -y];
+    case 3: return [y, -x];
+    default: return [x, y];
+  }
+}
+
+function partHalfSize(kind: Kind, rotation = 0) {
+  const [width, height] = specs[kind].half ?? [80, 90];
+  return rotation % 2 ? [height, width] : [width, height];
 }
 
 function closestBoardHole(x: number, y: number, boards: Part[]) {
   let closest: { board: Part; hole: (typeof BB_HOLES)[number]; x: number; y: number; distance: number } | null = null;
   for (const board of boards) for (const hole of BB_HOLES) {
-    const holeX = board.x + hole.x;
-    const holeY = board.y + hole.y;
+    const [holeDx, holeDy] = rotateOffset(hole.x, hole.y, board.rotation);
+    const holeX = board.x + holeDx;
+    const holeY = board.y + holeDy;
     const distance = Math.hypot(x - holeX, y - holeY);
     if (!closest || distance < closest.distance) closest = { board, hole, x: holeX, y: holeY, distance };
   }
@@ -268,7 +286,7 @@ function closestBoardHole(x: number, y: number, boards: Part[]) {
 }
 
 function snapToBoard(part: Part, x: number, y: number, parts: Part[]) {
-  const position = clampTo(part.kind, x, y);
+  const position = clampTo(part.kind, x, y, part.rotation);
   if (part.kind === "breadboard" || isBoard(part.kind)) return position;
   const boards = parts.filter(item => item.kind === "breadboard");
   let snap: { x: number; y: number; distance: number } | null = null;
@@ -280,7 +298,7 @@ function snapToBoard(part: Part, x: number, y: number, parts: Part[]) {
     }
   }
   if (!snap) return position;
-  const snapped = clampTo(part.kind, snap.x, snap.y);
+  const snapped = clampTo(part.kind, snap.x, snap.y, part.rotation);
   return snapped.x === snap.x && snapped.y === snap.y ? snapped : position;
 }
 
@@ -292,13 +310,14 @@ function mountImportedPart(part: Part, board: Part): Part {
 
   for (const [pinX, pinY] of terminals) {
     for (const hole of BB_HOLES) {
-      const dx = board.x + hole.x - pinX;
-      const dy = board.y + hole.y - pinY;
+      const [holeX, holeY] = rotateOffset(hole.x, hole.y, board.rotation);
+      const dx = board.x + holeX - pinX;
+      const dy = board.y + holeY - pinY;
       const distance = Math.hypot(dx, dy);
       if (bestContacts === terminals.length && distance >= bestDistance) continue;
       const x = part.x + dx;
       const y = part.y + dy;
-      const clamped = clampTo(part.kind, x, y);
+      const clamped = clampTo(part.kind, x, y, part.rotation);
       if (clamped.x !== x || clamped.y !== y) continue;
       const candidate = { ...part, x, y };
       const contacts = contactsOnBoard([candidate, board]).length;
@@ -331,8 +350,8 @@ function componentsMountedOnBoard(boardId: string, parts: Part[]) {
 }
 
 // Keeps a part's centre where the whole part stays on the 960 × 560 canvas.
-function clampTo(kind: Kind, x: number, y: number) {
-  const [w, h] = specs[kind].half ?? [80, 90];
+function clampTo(kind: Kind, x: number, y: number, rotation = 0) {
+  const [w, h] = partHalfSize(kind, rotation);
   return { x: Math.max(w, Math.min(960 - w, x)), y: Math.max(h, Math.min(560 - h, y)) };
 }
 
@@ -615,8 +634,9 @@ export default function Playground({ courses }: { courses: Course[] }) {
   })), [parts, result]);
   const ledLit = [...ledStates.values()].some(state => state === "encendido");
   const directContacts = useMemo(() => contactsOnBoard(parts), [parts]);
+  const assistantConnections = useMemo(() => [...wires.map(({ from, to }) => ({ from, to })), ...directContacts], [wires, directContacts]);
   const placed = useMemo<Placed[]>(() => parts.flatMap(part => {
-    if (isBoard(part.kind)) return [{ spec: { ...specOfBoard(BOARDS[part.kind]), id: part.id }, x: part.x, y: part.y, glow: false } as Placed];
+    if (isBoard(part.kind)) return [{ spec: { ...specOfBoard(BOARDS[part.kind]), id: part.id }, x: part.x, y: part.y, rotation: part.rotation, glow: false } as Placed];
     try {
       const component = createComponent(part);
       const ledState = ledStates.get(part.id);
@@ -624,6 +644,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
         spec: { type: component.type, id: component.id, className: component.name, terminals: component.terminals.map(item => ({ id: item.id, text: item.name })), properties: component.getProperties() },
         x: part.x,
         y: part.y,
+        rotation: part.rotation,
         glow: ledState === "encendido",
         burnt: ledState === "quemado",
       }];
@@ -808,6 +829,16 @@ export default function Playground({ courses }: { courses: Course[] }) {
     setMessage("Circuito modificado. Simula de nuevo para ver las lecturas.");
   }
 
+  function rotatePart(partId: string) {
+    setParts(current => current.map(part => {
+      if (part.id !== partId) return part;
+      const rotation = ((part.rotation + 1) % 4) as Part["rotation"];
+      return { ...part, ...clampTo(part.kind, part.x, part.y, rotation), rotation };
+    }));
+    setResult(null);
+    setMessage("Componente girado. Simula de nuevo para ver las lecturas.");
+  }
+
   function movePart(partId: string, x: number, y: number, group?: symbol, boardAttachments?: ReadonlySet<string>) {
     setParts(current => {
       const part = current.find(item => item.id === partId);
@@ -822,7 +853,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
           let minY = -Infinity;
           let maxY = Infinity;
           for (const attached of attachedParts) {
-            const [halfWidth, halfHeight] = specs[attached.kind].half ?? [80, 90];
+            const [halfWidth, halfHeight] = partHalfSize(attached.kind, attached.rotation);
             minX = Math.max(minX, halfWidth - attached.x);
             maxX = Math.min(maxX, 960 - halfWidth - attached.x);
             minY = Math.max(minY, halfHeight - attached.y);
@@ -959,7 +990,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
     }
     const inside = parts.filter(part => {
       // Include the board only when the rectangle encloses it.
-      const [halfWidth, halfHeight] = part.kind === "breadboard" ? [BB_W / 2, BB_H / 2] : [0, 0];
+      const [halfWidth, halfHeight] = part.kind === "breadboard" ? partHalfSize(part.kind, part.rotation) : [0, 0];
       return part.x - halfWidth >= box.x && part.x + halfWidth <= box.x + box.width
         && part.y - halfHeight >= box.y && part.y + halfHeight <= box.y + box.height;
     }).map(part => part.id);
@@ -1095,7 +1126,8 @@ export default function Playground({ courses }: { courses: Course[] }) {
       ...directContacts.filter(contact => contact.to.componentId === part.id).map(contact => contact.to.terminalId),
     ]);
     const isSelected = selectedIds.includes(part.id);
-    return <g key={part.id} data-selection-board={part.kind === "breadboard" ? part.id : undefined} className={`placed-part${isSelected ? " part-selected" : ""}${dragging === part.id ? " part-dragging" : ""}`} transform={`translate(${part.x} ${part.y}) scale(${scale})`} onPointerDown={event => startDrag(event, part)} onPointerMove={event => onDrag(event, part.id)} onPointerUp={finishDrag} onPointerCancel={finishDrag} onLostPointerCapture={finishDrag} onKeyDown={event => {
+    const terminals = specs[part.kind].terminals;
+    return <g key={part.id} data-selection-board={part.kind === "breadboard" ? part.id : undefined} className={`placed-part${isSelected ? " part-selected" : ""}${dragging === part.id ? " part-dragging" : ""}`} transform={`translate(${part.x} ${part.y}) rotate(${part.rotation * 90}) scale(${scale})`} onPointerDown={event => startDrag(event, part)} onPointerMove={event => onDrag(event, part.id)} onPointerUp={finishDrag} onPointerCancel={finishDrag} onLostPointerCapture={finishDrag} onKeyDown={event => {
       if (event.target !== event.currentTarget) return;
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
@@ -1110,8 +1142,8 @@ export default function Playground({ courses }: { courses: Course[] }) {
       {part.kind === "breadboard"
         ? <BreadboardArt wired={wiredHoles} pending={pendingTerminal?.componentId === part.id ? pendingTerminal.terminalId : null} />
         : <ComponentArt part={part} lit={ledStates.get(part.id) === "encendido"} burnt={ledStates.get(part.id) === "quemado"} active={active} />}
-      {specs[part.kind].terminals.map(item => <line key={`lead-${item.id}`} className="component-lead" x1={item.ax} y1={item.ay} x2={item.x} y2={item.y} />)}
-      {specs[part.kind].terminals.map(item => {
+      {terminals.map(item => <line key={`lead-${item.id}`} className="component-lead" x1={item.ax} y1={item.ay} x2={item.x} y2={item.y} />)}
+      {terminals.map(item => {
         const pending = pendingTerminal?.componentId === part.id && pendingTerminal.terminalId === item.id;
         const connected = directContacts.some(contact => contact.from.componentId === part.id && contact.from.terminalId === item.id);
         return <g key={item.id} className={`terminal-button${pending ? " terminal-pending" : ""}${connected ? " terminal-connected" : ""}`} transform={`translate(${item.x} ${item.y})`} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); connectTerminal({ componentId: part.id, terminalId: item.id }); }} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.stopPropagation(); connectTerminal({ componentId: part.id, terminalId: item.id }); } }} tabIndex={0} role="button" aria-label={`Conectar terminal ${item.id} de ${specs[part.kind].name} ${part.id}`}>
@@ -1210,7 +1242,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
                 <path className="wire-hit" d={path} />
               </g>;
             })}
-            {parts.filter(part => part.kind === "breadboard").map(part => <g key={`${part.id}-holes`} transform={`translate(${part.x} ${part.y})`}>
+            {parts.filter(part => part.kind === "breadboard").map(part => <g key={`${part.id}-holes`} transform={`translate(${part.x} ${part.y}) rotate(${part.rotation * 90})`}>
               <BreadboardHoles onHole={id => connectTerminal({ componentId: part.id, terminalId: id })} />
             </g>)}
             {parts.filter(part => part.kind !== "breadboard").map(renderPart)}
@@ -1233,7 +1265,8 @@ export default function Playground({ courses }: { courses: Course[] }) {
             </div>)}
           </div>
           <div className="work-actions">
-            {selected && (controlLabel(selected) || selected.kind === "switch" || selected.kind === "push-button") && <div className="selection-tools">
+            {selected && <div className="selection-tools">
+              <button className="control-button" onClick={() => rotatePart(selected.id)} aria-label={`Girar ${specs[selected.kind].name} 90 grados en sentido horario`} title="Girar 90° en sentido horario">Girar 90° ↻</button>
               {controlLabel(selected) && <label>{controlLabel(selected)}
                 <span className="value-input"><input type="number" min="0.01" step={selected.kind === "transistor" ? "10" : selected.kind === "capacitor" || selected.kind === "inductor" ? "10" : "0.1"} value={selected.value} onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value) && value > 0) changePart(selected.id, { value }); }} aria-label={`${controlLabel(selected)} del componente`} /><span>{specs[selected.kind].unit}</span></span>
               </label>}
@@ -1250,11 +1283,12 @@ export default function Playground({ courses }: { courses: Course[] }) {
       <footer className="play-footer"><span><kbd>Agregar</kbd> Arrastra una pieza al área o haz clic en ella</span>{view === "3d"
         ? <><span><kbd>Girar</kbd> Arrastra para mover la cámara</span><span><kbd>Piezas</kbd> Se mueven en modo 2D</span><span><kbd>Desplazar</kbd> Arrastra con clic derecho</span><span><kbd>Acercar</kbd> Ctrl o ⌘ con la rueda</span><span><kbd>Conectar</kbd> {mount === "loose" ? "Haz clic en dos patitas, puntas o agujeros" : "Haz clic en dos borneras o agujeros"}</span><span><kbd>Quitar cable</kbd> Haz clic en el cable</span></>
         : <><span><kbd>Conectar</kbd> Selecciona dos terminales o agujeros</span><span><kbd>Mover</kbd> Arrastra o usa las flechas</span><span><kbd>Quitar cable</kbd> Selecciona el cable</span><span><kbd>Valores</kbd> Edita el componente seleccionado</span></>}
+        <span><kbd>Orientar</kbd> Selecciona una pieza y pulsa Girar 90°</span>
         <span><kbd>Protoboard</kbd> Cada columna une a–e y f–j; cada riel va de punta a punta</span>
         <span className="model-note"></span></footer>
       {ghost && <div className={`drag-ghost${ghost.over ? " ghost-over" : ""}`} style={{ left: ghost.x, top: ghost.y }} aria-hidden="true"><PartPicture kind={ghost.kind} /></div>}
     </main>
-    <Mascot courses={courses} components={assistantComponents} />
+    <Mascot courses={courses} components={assistantComponents} connections={assistantConnections} />
     </>
   );
 }

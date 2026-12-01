@@ -16,13 +16,13 @@
 
 /* ---------- Bienvenida ---------- */
 
-/* La intro vive en intro-screen.css. Mientras se reproduce, las animaciones del hero esperan en pausa
-   y arrancan cuando termina o cuando se salta; --intro-end es solo un respiro tras el desvanecido. */
+/* La intro es la de Xirkuitree (components/intro3d). Mientras carga o se reproduce, las animaciones
+   del hero esperan en pausa y arrancan cuando se desvanece o se salta; --intro-end es solo un respiro. */
 :root {
   --intro-end: 0.2s;
 }
 
-body:has(.intro-screen[data-state="playing"]) :is(.hero-copy > *, .hw > span) {
+body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > span) {
   animation-play-state: paused;
 }
 

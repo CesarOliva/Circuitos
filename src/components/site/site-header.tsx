@@ -16,9 +16,9 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <div className="site-header-inner">
-        <Link className="site-brand" href="/" aria-label="Circuitos, inicio">
-          <span className="site-brand-mark" aria-hidden="true">C</span>
-          <span className="site-brand-name">Circuitos</span>
+        <Link className="site-brand" href="/" aria-label="Xirkuitree, inicio">
+          <span className="site-brand-mark" aria-hidden="true">X</span>
+          <span className="site-brand-name">Xirkuitree</span>
         </Link>
         <nav className="site-nav" aria-label="Secciones del sitio">
           {LINKS.map(({ href, label }) => {

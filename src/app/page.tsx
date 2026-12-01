@@ -1,7 +1,7 @@
 import { Fragment, type CSSProperties } from "react";
 import Link from "next/link";
 import { Reveal } from "@/components/landing/reveal";
-import { IntroScreen } from "@/components/landing/intro-screen";
+import { HomeIntro } from "@/components/intro3d/home-intro";
 import { HowItWorks } from "@/components/landing/how-it-works";
 import { CtaZoom } from "@/components/landing/cta-zoom";
 import "@/components/landing/landing.css";
@@ -13,7 +13,7 @@ const HERO_STARTS = HERO_WORDS.map((_, index) => HERO_WORDS.slice(0, index).join
 export default function Home() {
   return (
     <>
-      <IntroScreen />
+      <HomeIntro />
 
       <main className="landing">
         <section className="hero">

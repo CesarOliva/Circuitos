@@ -1,0 +1,184 @@
+/* Intro 3D de Xirkuitree. Fondo fijo = --background oscuro del sitio, en cualquier tema:
+   la intro es siempre nocturna y termina en el mismo color con que empieza la página. */
+
+.x3d {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #05070c;
+  color: #e6edf9;
+  opacity: 1;
+  transition: opacity var(--x3d-exit, 280ms) cubic-bezier(0.4, 0, 0.2, 1);
+  isolation: isolate;
+}
+
+.x3d[data-phase="leaving"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.x3d-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.x3d-canvas canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Destello final: un núcleo blanco azulado y un halo ancho, mezclados en "screen" sobre la escena */
+.x3d-flash {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(160vmax, 900px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgb(255 255 255 / 85%) 0%,
+    rgb(207 234 255 / 70%) 4%,
+    rgb(92 184 255 / 32%) 12%,
+    rgb(31 143 255 / 10%) 26%,
+    transparent 48%
+  );
+  mix-blend-mode: screen;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* Marca */
+.x3d-brand {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: clamp(10px, 1.6vmin, 18px);
+  padding: 24px;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.x3d-mark {
+  width: clamp(64px, 11vmin, 112px);
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 0 14px rgb(31 143 255 / 55%)) drop-shadow(0 0 2px rgb(159 208 255 / 80%));
+}
+
+.x3d-mark [data-draw] {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.x3d-wordmark {
+  position: relative;
+  overflow: hidden;
+  /* Holgura para que el resplandor del nombre se desvanezca antes del recorte (si no, se ve un rectángulo) */
+  padding: 34px 44px;
+  margin: -34px -44px;
+}
+
+.x3d-name {
+  margin: 0;
+  font-family: var(--font-plex-sans), system-ui, sans-serif;
+  font-size: clamp(2.4rem, 8.4vmin, 5.4rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  /* El resplandor va en el título y no en las letras: GSAP anima el filter (blur) de cada letra. */
+  filter: drop-shadow(0 0 22px rgb(31 143 255 / 30%));
+}
+
+.x3d-name [data-letter] {
+  display: inline-block;
+  opacity: 0;
+  will-change: transform, opacity, filter;
+}
+
+.x3d-name .is-accent {
+  background: linear-gradient(180deg, #cfeaff 0%, #5cb8ff 45%, #1f8fff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Barrido de luz sobre el nombre, una sola vez */
+.x3d-sheen {
+  position: absolute;
+  inset: -20% 0;
+  background: linear-gradient(100deg, transparent 35%, rgb(255 255 255 / 55%) 50%, transparent 65%);
+  mix-blend-mode: overlay;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.x3d-tag {
+  margin: 0;
+  font-family: var(--font-plex-mono), ui-monospace, monospace;
+  font-size: clamp(0.62rem, 1.5vmin, 0.8rem);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #8392ad;
+  opacity: 0;
+}
+
+/* Saltar */
+.x3d-skip {
+  position: absolute;
+  right: clamp(14px, 3vw, 32px);
+  bottom: clamp(14px, 3vw, 28px);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid rgb(131 146 173 / 28%);
+  border-radius: 999px;
+  background: rgb(10 14 23 / 55%);
+  color: #8392ad;
+  font: 500 0.75rem/1 var(--font-plex-sans), system-ui, sans-serif;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.x3d-skip:hover {
+  color: #e6edf9;
+  border-color: rgb(92 184 255 / 55%);
+}
+
+.x3d-skip:focus-visible {
+  outline: 3px solid #5cb8ff;
+  outline-offset: 2px;
+}
+
+.x3d-skip kbd {
+  padding: 2px 5px;
+  border: 1px solid #283650;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.65rem;
+  color: #5cb8ff;
+}
+
+@media (max-width: 520px) {
+  .x3d-skip kbd { display: none; }
+}
+
+/* Placeholder del servidor: mismo fondo, para que no haya parpadeo mientras carga el JS */
+.x3d-boot {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: #05070c;
+}

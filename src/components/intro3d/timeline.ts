@@ -12,14 +12,12 @@ import { gsap } from "gsap";
   objeto 3D los lee en su useFrame. Las capas HTML sí las anima GSAP directamente.
 
     0.0 – 1.0  pistas luminosas que se dibujan desde fuera y chispas
-    1.0 – 2.0  el circuito se cierra, aparecen chip/resistencias/LED, pulso de corriente, acercamiento
+    1.0 – 2.0  las pistas llegan al centro, un pulso de energía las recorre y enciende el núcleo, acercamiento
     2.0 – 3.0  todo converge al centro, destello, logotipo y nombre; la escena 3D se apaga limpia
 */
 
 export const INTRO_SECONDS = 3;
 export const INTRO_MS = INTRO_SECONDS * 1000;
-
-export type PartKey = "chip" | "r1" | "r2" | "led1" | "led2";
 
 export type IntroState = {
   /** 0–1 · tablero y polvo de fondo */
@@ -28,17 +26,9 @@ export type IntroState = {
   reveal: number;
   /** 0–1 · chispas que recorren las pistas */
   sparks: number;
-  /** 0–1 · avance del dibujo de las pistas del circuito central */
-  connect: number;
-  /** 0–1 por pieza · aparición de cada componente */
-  parts: Record<PartKey, number>;
   /** −0.15–1.15 · posición del pulso de energía sobre las pistas exteriores (0 = borde, 1 = centro) */
   pulse: number;
   pulseAmp: number;
-  /** −0.1–1.1 · posición de la corriente en el circuito central */
-  current: number;
-  /** 0–1 · brillo de los LED */
-  leds: number;
   /** 0–1 · recorrido de la cámara */
   cam: number;
   /** 0–1 · todo converge al centro */
@@ -56,12 +46,8 @@ export function createIntroState(): IntroState {
     bg: 0,
     reveal: 0,
     sparks: 0,
-    connect: 0,
-    parts: { chip: 0, r1: 0, r2: 0, led1: 0, led2: 0 },
     pulse: -0.15,
     pulseAmp: 0,
-    current: -0.1,
-    leds: 0,
     cam: 0,
     converge: 0,
     core: 0,
@@ -92,19 +78,12 @@ export function buildIntroTimeline(S: IntroState, dom: IntroDom) {
     // La cámara no se detiene nunca: un solo recorrido continuo hasta el plano frontal del logo.
     .to(S, { cam: 1, duration: 2.6, ease: "power2.inOut" }, 0);
 
-  // ── 1.0 – 2.0 · el circuito se forma y se energiza ─────────────────────────────────
+  // ── 1.0 – 2.0 · las pistas se cierran sobre el centro y un pulso de energía las recorre ─
   tl.to(S, { reveal: 1, duration: 0.45 }, 1.0)
-    .to(S, { connect: 1, duration: 0.55, ease: "power2.inOut" }, 0.95)
-    .to(S.parts, { chip: 1, duration: 0.42, ease: "back.out(1.7)" }, 1.0)
-    .to(S.parts, { r1: 1, duration: 0.38, ease: "back.out(1.8)" }, 1.1)
-    .to(S.parts, { r2: 1, duration: 0.38, ease: "back.out(1.8)" }, 1.15)
-    .to(S.parts, { led1: 1, duration: 0.38, ease: "back.out(1.8)" }, 1.2)
-    .to(S.parts, { led2: 1, duration: 0.38, ease: "back.out(1.8)" }, 1.25)
     .to(S, { pulseAmp: 1, duration: 0.08 }, 1.2)
     .to(S, { pulse: 1.15, duration: 0.55, ease: "power1.in" }, 1.2)
-    .to(S, { current: 1.1, duration: 0.4, ease: "none" }, 1.55)
-    .to(S, { leds: 1, duration: 0.12, ease: "power3.out" }, 1.76)
-    .to(S, { core: 0.4, duration: 0.3 }, 1.7)
+    // el pulso llega al centro y enciende el núcleo de energía
+    .to(S, { core: 0.45, duration: 0.3 }, 1.62)
     .to(S, { bloom: 1.5, duration: 0.25 }, 1.65);
 
   // ── 2.0 – 3.0 · convergencia, destello y marca ─────────────────────────────────────

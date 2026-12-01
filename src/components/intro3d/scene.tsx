@@ -6,8 +6,8 @@ import { Billboard, Environment, Lightformer } from "@react-three/drei";
 import { Bloom, DepthOfField, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { BlendFunction, ToneMappingMode, type BloomEffect, type DepthOfFieldEffect } from "postprocessing";
 import * as THREE from "three";
-import { buildDepthTraces, buildOuterTraces, innerTraceDefs } from "./layout";
-import { Chip, Led, Resistor, Vias } from "./parts";
+import { buildDepthTraces, buildOuterTraces } from "./layout";
+import { Vias } from "./vias";
 import { Traces, type TraceUniforms } from "./traces";
 import type { IntroState } from "./timeline";
 
@@ -34,8 +34,8 @@ const CAMERA_PATH = new THREE.CatmullRomCurve3([
   new THREE.Vector3(0, -0.35, 5.2),
 ]);
 
-/** Media anchura del circuito central (del LED izquierdo al derecho, con margen). */
-const CIRCUIT_HALF_WIDTH = 3.3;
+/** Media anchura del anillo de vías alrededor del núcleo: al final del acercamiento cabe a lo ancho. */
+const CIRCUIT_HALF_WIDTH = 3.4;
 const PATH_END_DISTANCE = CAMERA_PATH.points[CAMERA_PATH.points.length - 1].length();
 
 function CameraRig({ state, sync }: Pick<SceneProps, "state" | "sync">) {
@@ -46,8 +46,8 @@ function CameraRig({ state, sync }: Pick<SceneProps, "state" | "sync">) {
     const cam = camera as THREE.PerspectiveCamera;
     const aspect = size.width / size.height;
 
-    // En vertical se abre el lente y, si aún no cabe, la cámara se aleja: el circuito completo
-    // (los dos LED) siempre entra a lo ancho al final del acercamiento.
+    // En vertical se abre el lente y, si aún no cabe, la cámara se aleja: el anillo de vías
+    // siempre entra a lo ancho al final del acercamiento.
     const fov = aspect < 1 ? 50 : 35;
     if (cam.fov !== fov) {
       cam.fov = fov;
@@ -215,7 +215,6 @@ function EnergyCore({ state }: Pick<SceneProps, "state">) {
 function Circuit({ state, quality }: Pick<SceneProps, "state" | "quality">) {
   const outer = useMemo(() => buildOuterTraces(quality === "high" ? 34 : 24), [quality]);
   const depth = useMemo(() => buildDepthTraces(quality === "high" ? 22 : 12), [quality]);
-  const inner = useMemo(() => innerTraceDefs(), []);
   const group = useRef<THREE.Group>(null);
 
   useFrame(() => {
@@ -236,21 +235,10 @@ function Circuit({ state, quality }: Pick<SceneProps, "state" | "quality">) {
     u.uPulseAmp.value = S.pulseAmp;
     u.uFade.value = (1 - S.converge * 0.6) * S.fade;
   };
-  const innerDrive = (u: TraceUniforms, time: number) => {
-    const S = state.current;
-    u.uTime.value = time;
-    u.uReveal.value = S.connect;
-    u.uSparks.value = S.sparks * 0.5;
-    u.uPulse.value = S.current;
-    u.uPulseAmp.value = S.current > -0.1 ? 0.55 : 0;
-    u.uFade.value = (1 - S.converge) * S.fade;
-  };
-
   return (
     <group ref={group}>
       <Traces defs={depth} color={ACCENT} hot={ACCENT_HOT} drive={outerDrive} innerLayer />
       <Traces defs={outer.traces} color={ACCENT} hot={ACCENT_HOT} drive={outerDrive} />
-      <Traces defs={inner} color={ACCENT} hot="#ffffff" drive={innerDrive} />
       <Vias vias={outer.vias} state={state} />
     </group>
   );
@@ -322,11 +310,6 @@ export default function IntroScene({ state, sync, onReady, quality }: SceneProps
 
       <Board state={state} />
       <Circuit state={state} quality={quality} />
-      <Chip state={state} accent={ACCENT} />
-      <Resistor state={state} part="r1" />
-      <Resistor state={state} part="r2" />
-      <Led state={state} part="led1" />
-      <Led state={state} part="led2" />
       <EnergyCore state={state} />
       <Dust state={state} count={quality === "high" ? 260 : 120} />
 

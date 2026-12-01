@@ -17,8 +17,31 @@ interface SuggestedProject {
 }
 
 interface SuggestedProjectsCache {
-  componentsKey: string;
+  circuitKey: string;
   projects: SuggestedProject[];
+}
+
+export interface ProjectCircuit {
+  components: {
+    id: string;
+    name: string;
+    pins: { id: string; name?: string }[];
+    value?: string;
+    on?: boolean;
+    position?: number;
+    polarity?: string;
+    detectedFromPhoto?: boolean;
+  }[];
+  connections: {
+    from: { componentId: string; terminalId: string };
+    to: { componentId: string; terminalId: string };
+  }[];
+  approximateImport?: boolean;
+  simulation: {
+    success: boolean;
+    observations: string[];
+    readings: { componentId: string; voltage: number; current: number }[];
+  } | null;
 }
 
 const GREETING = "¡Hola! Soy Chip, tu asistente de cursos. Pronto podré responder tus dudas con IA. Por ahora, elige un curso o escribe tu pregunta.";
@@ -44,13 +67,13 @@ function getApiError(value: unknown) {
 }
 
 // Mascota flotante con chat. Las respuestas salen de replyTo (ver assistant.ts).
-export function Mascot({ courses, components }: { courses: Course[]; components?: string[] }) {
+export function Mascot({ courses, circuit }: { courses: Course[]; circuit?: ProjectCircuit }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([{
     from: "bot",
-    text: components === undefined
+    text: circuit === undefined
       ? GREETING
-      : "¡Hola! Soy Chip. Puedo identificar proyectos y sus errores probables usando los componentes de tu área de trabajo.",
+      : "¡Hola! Soy Chip. Puedo sugerir qué estás armando y qué revisar según tus piezas, conexiones y resultados de simulación.",
   }]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -74,10 +97,10 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
   }
 
   async function handleProjectAction(action: "identify" | "errors") {
-    if (thinking || components === undefined) return;
+    if (thinking || !circuit) return;
     const actionLabel = action === "identify" ? "Identificar mi proyecto" : "Errores probables";
     setMessages((current) => [...current, { from: "user", text: actionLabel }]);
-    if (!components.length) {
+    if (!circuit.components.length) {
       setMessages((current) => [...current, {
         from: "bot",
         text: "Agrega al menos un componente electrónico al área de trabajo antes de pedir sugerencias.",
@@ -85,15 +108,28 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
       return;
     }
 
+    const observations = action === "errors" ? circuit.simulation?.observations : undefined;
+    if (circuit.approximateImport) {
+      setMessages((current) => [...current, {
+        from: "bot",
+        text: "La foto produjo un borrador. Las sugerencias se basan en el plano del simulador. Compara las piezas, sus valores y el cableado con la foto.",
+      }]);
+    }
+    if (observations?.length) {
+      setMessages((current) => [...current, {
+        from: "bot",
+        text: `Hallazgos de la simulación:\n\n${observations.map(observation => `- ${observation}`).join("\n")}`,
+      }]);
+    }
     setThinking(true);
     try {
-      const componentsKey = JSON.stringify(components);
-      let projects = suggestedProjects?.componentsKey === componentsKey ? suggestedProjects.projects : null;
+      const circuitKey = JSON.stringify(circuit);
+      let projects = suggestedProjects?.circuitKey === circuitKey ? suggestedProjects.projects : null;
       if (!projects) {
         const response = await fetch("/api/projects/suggest", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ components }),
+          body: circuitKey,
         });
         let payload: unknown;
         try {
@@ -105,7 +141,7 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
         if (!response.ok) throw new Error(getApiError(payload));
         if (!isProjectsResponse(payload)) throw new Error("El servidor devolvió sugerencias con formato inválido.");
         projects = payload.projects;
-        setSuggestedProjects({ componentsKey, projects });
+        setSuggestedProjects({ circuitKey, projects });
       }
 
       const reply = action === "identify"
@@ -137,7 +173,7 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
         <section className="mascot-panel" aria-label="Asistente Chip">
           <header className="mascot-head">
             <strong>Chip</strong>
-            <span>{components === undefined ? "Asistente en preparación" : "Asistente de proyectos"}</span>
+            <span>{circuit === undefined ? "Asistente en preparación" : "Asistente de proyectos"}</span>
           </header>
           <ol ref={logRef} className="mascot-log" aria-live="polite">
             {messages.map((message, index) => (
@@ -153,7 +189,7 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
               </li>
             )}
           </ol>
-          {components === undefined ? (
+          {circuit === undefined ? (
             <div className="mascot-links">
               {courses.map((course) => (
                 <Link className="mascot-link" key={`${course.subjectSlug}/${course.slug}`} href={`/cursos/${course.slug}`}>

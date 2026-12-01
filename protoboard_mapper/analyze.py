@@ -67,6 +67,7 @@ LABELS = {
     "switch": "switch",
     "red dip switch": "switch",
     "red dip switch white toggles": "switch",
+    "red dip switch with white toggles": "switch",
     "dip switch": "switch",
     "microchip": "integrated circuit",
     "potentiometer": "potentiometer",
@@ -658,24 +659,43 @@ def trace_wire(mask: np.ndarray) -> list[tuple[int, int]]:
     return path
 
 
-def separate_touching_wires(mask: np.ndarray, pitch: float) -> list[list[tuple[int, int]]]:
+def separate_touching_wires(
+    mask: np.ndarray, pitch: float, saturation: np.ndarray | None = None,
+) -> list[list[tuple[int, int]]]:
     # Read the cross-sections along the longer axis. Two visible strands must
     # have sustained support before a thick region is treated as two jumpers.
     vertical = mask.shape[0] > mask.shape[1]
     slices = mask if vertical else mask.T
     runs = []
-    for section in slices:
+    strength = None if saturation is None else (saturation if vertical else saturation.T)
+    for index, section in enumerate(slices):
         pixels = np.flatnonzero(section)
-        runs.append([
+        spans = [
             (float(run.mean()), len(run))
             for run in np.split(pixels, np.flatnonzero(np.diff(pixels) > 1) + 1)
             if len(run) >= 4
-        ])
+        ]
+        if strength is not None and len(spans) == 1 and len(pixels) >= pitch * 1.35:
+            # Adjacent red sleeves can touch in the binary mask while the
+            # original saturation still has two ridges with a seam between them.
+            profile = np.convolve(strength[index].astype(float), np.ones(5) / 5, mode="same")
+            low, high = pixels[[0, -1]]
+            seams = []
+            for cut in range(low + round(pitch * 0.40), high - round(pitch * 0.40) + 1):
+                left, right = profile[low:cut], profile[cut + 1:high + 1]
+                prominence = min(left.max(), right.max()) - profile[cut]
+                if prominence >= 12:
+                    seams.append((prominence, cut))
+            if seams:
+                _, cut = max(seams)
+                left, right = pixels[pixels < cut], pixels[pixels > cut]
+                spans = [(float(left.mean()), len(left)), (float(right.mean()), len(right))]
+        runs.append(spans)
     supported = [index for index, spans in enumerate(runs) if len(spans) == 2]
     if len(supported) < pitch * 0.6:
         return []
     width = float(np.median([size for index in supported for _, size in runs[index]]))
-    if not 4 <= width <= pitch * 0.8:
+    if not 4 <= width <= pitch * (0.95 if strength is not None else 0.8):
         return []
     first, last = supported[0], supported[-1]
     crossing = len(runs)
@@ -683,9 +703,21 @@ def separate_touching_wires(mask: np.ndarray, pitch: float) -> list[list[tuple[i
         if right - left < pitch * 0.7:
             continue
         narrow = [(runs[i][0][1], i) for i in range(left + 1, right) if len(runs[i]) == 1]
-        before = sum(i >= left - pitch for i in supported if i <= left)
-        after = sum(i <= right + pitch for i in supported if i >= right)
-        if narrow and min(narrow)[0] < width * 1.35 and min(before, after) >= pitch * 0.5:
+        before = [i for i in supported if left - pitch <= i <= left]
+        after = [i for i in supported if right <= i <= right + pitch]
+        if not narrow or min(narrow)[0] >= width * 1.35 or min(len(before), len(after)) < pitch * 0.5:
+            continue
+        # A narrow contact also occurs when parallel jumpers touch. Swap
+        # tracks only if their observed directions support a crossing.
+        def track_fit(indices, track):
+            return np.polyfit(indices, [runs[i][track][0] for i in indices], 1)
+        upper_before, lower_before = (track_fit(before, track) for track in (0, 1))
+        upper_after, lower_after = (track_fit(after, track) for track in (0, 1))
+        keep = abs(upper_before[0] - upper_after[0]) + abs(lower_before[0] - lower_after[0])
+        swap = abs(upper_before[0] - lower_after[0]) + abs(lower_before[0] - upper_after[0])
+        converging = upper_before[0] > 0.18 and lower_before[0] < -0.18
+        diverging = upper_after[0] < -0.18 and lower_after[0] > 0.18
+        if converging and diverging and swap + 0.2 < keep:
             crossing = min(narrow)[1]
             break
 
@@ -735,6 +767,119 @@ def hole_centers(value: np.ndarray, pitch: float) -> np.ndarray:
         & (shapes[1:, 2] <= pitch * 0.65) & (shapes[1:, 3] <= pitch * 0.65)
     )
     return centers[1:][small]
+
+
+def wide_terminal_grid(value: np.ndarray) -> tuple[np.ndarray, float] | None:
+    height, width = value.shape
+    points = hole_centers(value, width * 0.03)
+    # Look for repeated rows of real holes, independently of the 30-column
+    # calibration used to locate cable ends.
+    best = None
+    best_support = 0
+    for slope in (0, -0.01, 0.01, -0.02, 0.02, -0.03, 0.03):
+        straight_y = points[:, 1] - slope * (points[:, 0] - width / 2)
+        rows = []
+        for y in range(round(height * 0.23), round(height * 0.78)):
+            xs = np.sort(points[np.abs(straight_y - y) <= 2, 0])
+            if len(xs) <= 30 or xs[-1] - xs[0] < width * 0.55:
+                continue
+            steps = np.diff(xs)
+            if np.count_nonzero((steps >= width * 0.01) & (steps <= width * 0.027)) < 24:
+                continue
+            if rows and y - rows[-1][0] < height * 0.025:
+                if len(xs) > len(rows[-1][1]):
+                    rows[-1] = (y, xs)
+                continue
+            rows.append((y, xs))
+        if len(rows) < 2:
+            continue
+        pairs = np.concatenate([np.column_stack(((xs[1:] + xs[:-1]) / 2, np.diff(xs))) for _, xs in rows])
+        near = pairs[(pairs[:, 1] >= width * 0.01) & (pairs[:, 1] <= width * 0.027)]
+        pitch = float(np.median(near[:, 1]))
+        near = near[np.abs(near[:, 1] - pitch) < pitch * 0.25]
+        rate, base = np.polyfit(near[:, 0], near[:, 1], 1)
+        origin = min(xs[0] for _, xs in rows)
+        all_x = np.concatenate([xs for _, xs in rows])
+        column_estimate = (all_x - origin) / (base + rate * (all_x + origin) / 2)
+        indices = np.rint(column_estimate).astype(int)
+        aligned = np.abs(column_estimate - indices) < 0.35
+        columns, count = np.unique(indices[aligned], return_counts=True)
+        columns = columns[count >= 2]
+        support = int(aligned.sum())
+        if len(columns) < 31 or support <= best_support:
+            continue
+        coefficients = np.polyfit(indices[aligned], all_x[aligned], 2)
+        centers = np.polyval(coefficients, np.arange(columns[0], columns[-1] + 1))
+        # A center within half a pitch of a cropped edge is not a complete column.
+        centers = centers[(centers >= pitch / 2) & (centers <= width - 1 - pitch / 2)]
+        if len(centers) <= 30:
+            continue
+        best = (centers, float(slope))
+        best_support = support
+    return best
+
+
+def wide_rail_bridges(rgb: np.ndarray, columns: np.ndarray, padding: int = 0) -> list[dict[str, Any]]:
+    hue, saturation, value = cv2.split(cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV))
+    height = hue.shape[0] - 2 * padding
+    pitch = float(np.median(np.diff(columns)))
+    visible = (saturation >= 65) & (value >= 70)
+    masks = {
+        "+": visible & ((hue <= 12) | (hue >= 165)),
+        "-": visible & (hue >= 85) & (hue <= 137),
+    }
+    bridges = []
+    for cut in range(30, len(columns), 30):
+        left = round(columns[cut - 1] - 2 * pitch)
+        right = round(columns[cut] + 2 * pitch)
+        for side, band in (("top", slice(0, padding + round(height * 0.27))), ("bottom", slice(padding + round(height * 0.77), None))):
+            for sign, mask in masks.items():
+                region = mask[band, left:right].astype(np.uint8)
+                lines = cv2.HoughLinesP(
+                    region, 1, np.pi / 180, round(1.5 * pitch),
+                    minLineLength=round(2 * pitch), maxLineGap=round(pitch * 0.3),
+                )
+                if lines is None:
+                    continue
+                before, after = columns[cut - 1] - left, columns[cut] - left
+                if any(
+                    min(x1, x2) <= before and max(x1, x2) >= after
+                    and abs(y2 - y1) <= max(2, abs(x2 - x1) * 0.12)
+                    for x1, y1, x2, y2 in lines.reshape(-1, 4)
+                ):
+                    bridges.append({"afterColumn": cut, "rail": side + sign})
+    return bridges
+
+
+def wide_board_holes(value: np.ndarray, grid: tuple[np.ndarray, float]) -> dict[str, np.ndarray]:
+    columns, slope = grid
+    pitch = float(np.median(np.diff(columns)))
+    height, width = value.shape
+    points = hole_centers(value, width * 0.03)
+    index = np.abs(points[:, 0, None] - columns).argmin(axis=1)
+    valid = np.abs(points[:, 0] - columns[index]) < pitch * 0.35
+    points = points[valid]
+    flat_y = points[:, 1] - slope * (points[:, 0] - width / 2)
+    holes = {}
+    for names, lower, upper in (("abcde", 0.21, 0.50), ("fghij", 0.50, 0.79)):
+        counts = np.bincount(np.rint(flat_y).astype(int).clip(0, height - 1), minlength=height)
+        scores = np.convolve(counts, np.ones(7), mode="same")
+        scores[:round(height * lower)] = scores[round(height * upper):] = 0
+        rows = []
+        for _ in names:
+            row = int(scores.argmax())
+            if scores[row] < 8:
+                break
+            rows.append(row)
+            radius = round(height * 0.025)
+            scores[max(0, row - radius):row + radius + 1] = 0
+        if len(rows) != len(names):
+            continue
+        for name, row in zip(names, sorted(rows)):
+            level = float(np.median(flat_y[np.abs(flat_y - row) <= 4]))
+            for column, x in enumerate(columns, 1):
+                holes[f"{name}{column}"] = np.array([x, level + slope * (x - width / 2)])
+    return holes
 
 
 def calibrate_rail_holes(hsv: np.ndarray) -> dict[str, np.ndarray]:
@@ -877,18 +1022,37 @@ def calibrate_terminal_holes(value: np.ndarray, rails: dict[str, np.ndarray]) ->
 
 def wire_hole_at(
     tip: np.ndarray, inside: np.ndarray, holes: dict[str, np.ndarray], pitch: float, used: set[str],
+    extend: bool = False,
 ) -> str | None:
     ranked = sorted(
         (float(np.linalg.norm(point - tip)), name) for name, point in holes.items() if name not in used
     )
-    if not ranked or ranked[0][0] > pitch * 0.72:
+    if not ranked:
+        return None
+    if ranked[0][0] > pitch * 0.72:
+        direction = tip - inside
+        length = np.linalg.norm(direction)
+        if not extend or not length:
+            return None
+        direction = direction / length
+        projected = tip + direction * pitch * 0.55
+        forward = [
+            (float(np.linalg.norm(holes[name] - projected)), name)
+            for distance, name in ranked if distance <= pitch * 1.15 and np.dot(holes[name] - tip, direction) > 0
+        ]
+        candidates = sorted(forward)
+        if candidates and candidates[0][0] < pitch * 0.48 and (
+            len(candidates) == 1 or candidates[1][0] - candidates[0][0] > pitch * 0.18
+        ):
+            return candidates[0][1]
         return None
     distance, name = ranked[0]
     # When insulation stops between rows, use the direction of the visible tip.
     crowded = any(np.linalg.norm(holes[occupied] - tip) < distance for occupied in used)
     if not crowded and len(ranked) > 1 and ranked[1][0] - distance < pitch * 0.13:
         other = ranked[1][1]
-        if name.rstrip("0123456789") != other.rstrip("0123456789") or not name.startswith(("top", "bottom")):
+        same_rail_bank = any(name.startswith(bank) and other.startswith(bank) for bank in ("top", "bottom"))
+        if not same_rail_bank:
             direction = tip - inside
             norm = float(np.linalg.norm(direction))
             if norm:
@@ -897,17 +1061,53 @@ def wire_hole_at(
     return name
 
 
-def detect_wires(image: Image.Image, headers: list[Detection]) -> list[dict[str, Any]]:
+def align_short_rail_pair(wires, holes, pitch, width, height):
+    if len(wires) != 2:
+        return
+    # The outer bends of touching sleeves can shift both apparent rail tips
+    # together. Compare the pair with the adjacent terminal-bank columns.
+    first, second = wires
+    rail = (first["fromHole"] or "")[:4]
+    if rail not in ("top+", "top-") or not all(
+        (wire["fromHole"] or "").startswith(rail) and (wire["toHole"] or "").startswith("a")
+        for wire in wires
+    ):
+        return
+    terminal_columns = [int(wire["toHole"][1:]) for wire in wires]
+    rail_columns = [int(wire["fromHole"][4:]) for wire in wires]
+    if terminal_columns[1] != terminal_columns[0] + 1 or any(
+        rail_column != terminal + 1 for rail_column, terminal in zip(rail_columns, terminal_columns)
+    ):
+        return
+    for wire, column in zip(wires, terminal_columns):
+        target = holes.get(f"{rail}{column}")
+        if target is None and column == 1:
+            second_hole = holes.get(f"{rail}2")
+            third_hole = holes.get(f"{rail}3")
+            if second_hole is not None and third_hole is not None:
+                target = 2 * second_hole - third_hole
+        tip = np.array([(wire["from"]["x"] + 0.5) * width, (wire["from"]["y"] + 0.5) * height])
+        if target is None or np.linalg.norm(target - tip) > pitch:
+            return
+    first["fromHole"] = f"{rail}{terminal_columns[0]}"
+    second["fromHole"] = f"{rail}{terminal_columns[1]}"
+
+
+def detect_wires(image: Image.Image, headers: list[Detection], grid: tuple[np.ndarray, float] | None = None) -> list[dict[str, Any]]:
     rgb = np.asarray(image)
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     hue, saturation, value = cv2.split(hsv)
     height, width = hue.shape
     pitch = width * 0.03
-    holes = calibrate_rail_holes(hsv)
-    holes.update(calibrate_terminal_holes(value, holes))
+    hole_pitch = float(np.median(np.diff(grid[0]))) if grid else pitch
+    if grid:
+        holes = wide_board_holes(value, grid)
+    else:
+        holes = calibrate_rail_holes(hsv)
+        holes.update(calibrate_terminal_holes(value, holes))
     colored = (saturation >= 125) & (value >= 75)
     masks = [
-        (colored & ((hue < 11) | (hue >= 165)), True),
+        (((saturation >= 85) & (value >= 75)) & ((hue < 11) | (hue >= 165)), True),
         (colored & (hue >= 11) & (hue < 38), False),
         (colored & (hue >= 38) & (hue < 84), False),
         (colored & (hue >= 84) & (hue < 137), True),
@@ -949,11 +1149,18 @@ def detect_wires(image: Image.Image, headers: list[Detection]) -> list[dict[str,
             path = trace_wire(region)
             length = len(path) - 1
             paths = []
+            split_by_saturation = False
             if length >= pitch and 2 <= area / length <= pitch * 0.65:
                 paths = [path]
             elif mask_index == 0 and length >= pitch and area / length > pitch * 0.65:
                 paths = separate_touching_wires(region, pitch)
+                if not paths and pitch <= h <= pitch * 4 and pitch <= w <= pitch * 2.5 and h > w:
+                    paths = separate_touching_wires(region, pitch, saturation[y:y + h, x:x + w])
+                    split_by_saturation = bool(paths)
+                if not paths and min(w, h) < max(w, h) * 0.55 and area / length <= pitch * 0.90:
+                    paths = [path]
             used_holes: set[str] = set()
+            region_start = len(wires)
             for path in paths:
                 if np.linalg.norm(np.subtract(path[0], path[-1])) < pitch * 0.8:
                     continue
@@ -969,7 +1176,7 @@ def detect_wires(image: Image.Image, headers: list[Detection]) -> list[dict[str,
                 for tip, inner in ((path[0], path[step]), (path[-1], path[-step - 1])):
                     hole = wire_hole_at(
                         np.array([tip[1] + x, tip[0] + y]), np.array([inner[1] + x, inner[0] + y]),
-                        holes, pitch, used_holes,
+                        holes, hole_pitch, used_holes, extend=grid is not None,
                     )
                     ends.append(hole)
                     if hole:
@@ -978,6 +1185,8 @@ def detect_wires(image: Image.Image, headers: list[Detection]) -> list[dict[str,
                     "from": points[0], "to": points[-1], "via": points[1:-1], "color": color,
                     "fromHole": ends[0], "toHole": ends[1],
                 })
+            if split_by_saturation and grid is None:
+                align_short_rail_pair(wires[region_start:], holes, hole_pitch, width - 1, height - 1)
     return wires
 
 
@@ -1132,6 +1341,13 @@ def process_image(
     ]
     rectified, transform = rectify_board(image_rgb, board_corners, aspect_ratio)
     width, height = rectified.width - 1, rectified.height - 1
+    calibration = {
+        "breadboard": True,
+        "image": {"width": image.width, "height": image.height},
+        "homography": transform.tolist(),
+        "rectified": {"width": width, "height": height},
+    }
+    grid = wide_terminal_grid(np.asarray(rectified).max(axis=2)) if output_dir is None else None
     rectified_board = Detection(BOARD_LABEL, board_detection.score, (0, 0, width, height))
     details = detail_detections(rectified, rectified_board, processor, model, device, threshold)
     projected = [transform_detection(item, transform) for item in components]
@@ -1149,15 +1365,31 @@ def process_image(
         )
     ] + headers
     if output_dir is None:
+        inverse = np.linalg.inv(transform)
+        rail_bridges = []
+        if grid:
+            # The detected board bounds can cut off the outer rail markings.
+            padding = round(rectified.height * 0.12)
+            offset = np.array([[1, 0, 0], [0, 1, padding], [0, 0, 1]])
+            rail_image = cv2.warpPerspective(
+                image_rgb, offset @ transform, (rectified.width, rectified.height + 2 * padding),
+            )
+            rail_bridges = wide_rail_bridges(rail_image, grid[0], padding)
         return {
-            "breadboard": True,
-            # Para colocar sobre el plano lo que detecta SAM 3 (píxeles de la foto -> tablero rectificado).
-            "image": {"width": image.width, "height": image.height},
-            "homography": transform.tolist(),
-            "rectified": {"width": width, "height": height},
-            "wires": detect_wires(rectified, headers),
+            **calibration,
+            **({
+                "columns": (grid[0] / width - 0.5).tolist(),
+                "railBridges": rail_bridges,
+            } if grid else {}),
+            "wires": detect_wires(rectified, headers, grid),
             "components": [
-                {"x": x / width - 0.5, "y": y / height - 0.5, "label": item.label}
+                {
+                    "x": x / width - 0.5,
+                    "y": y / height - 0.5,
+                    "label": item.label,
+                    "vertical": item.label == "resistor" and item.box[3] - item.box[1] > item.box[2] - item.box[0],
+                    "box": transform_detection(item, inverse).box,
+                }
                 for item in components
                 for x, y in [box_keypoints(item.box)["centro"]]
             ],

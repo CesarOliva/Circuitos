@@ -36,6 +36,7 @@ export interface Placed {
   y: number;
   glow: boolean;
   burnt?: boolean;
+  vertical?: boolean;
 }
 
 export interface Jumper {
@@ -81,7 +82,8 @@ function nearestHoleAlignment(part: Placed, boards: Placed[]) {
   const pins = PLAYGROUND_PIN_POSITIONS[part.spec.type];
   if (!pins || !boards.length) return undefined;
   let nearest: { x: number; y: number; dx: number; dy: number; distance: number } | null = null;
-  for (const [dx, dy] of pins) for (const board of boards) for (const hole of BB_HOLES) {
+  const mountedPins = part.vertical ? pins.map(([x, y]) => [-y, x]) : pins;
+  for (const [dx, dy] of mountedPins) for (const board of boards) for (const hole of BB_HOLES) {
     const x = board.x + hole.x;
     const y = board.y + hole.y;
     const distance = Math.hypot(part.x + dx - x, part.y + dy - y);
@@ -214,6 +216,7 @@ class Table {
       }
       slot ??= this.place(part.spec, mount, key, Boolean(part.burnt), pinTargets);
       slot.group.position.copy(toTable(part.x + (alignment?.offset[0] ?? 0), part.y + (alignment?.offset[1] ?? 0))).setY(slot.lift);
+      slot.group.rotation.y = part.vertical ? -Math.PI / 2 : 0;
       slot.mark.visible = selectedIds.includes(id);
       for (const material of slot.epoxy) material.emissiveIntensity = part.glow ? 2.6 : 0.35;
       // Dimmed, never hidden: toggling a light's visibility would recompile every material.
@@ -221,7 +224,9 @@ class Table {
     }
     for (const id of [...this.slots.keys()]) if (!seen.has(id)) this.drop(id);
     const wireKey = JSON.stringify(wires.map(wire => [
-      wire.id, wire.from, wire.to, wire.live, wire.selected,
+      wire.id, wire.from, wire.to, wire.live, wire.selected, wire.color,
+      this.slots.get(wire.from.componentId)?.group.rotation.y,
+      this.slots.get(wire.to.componentId)?.group.rotation.y,
       this.slots.get(wire.from.componentId)?.group.position.toArray(),
       this.slots.get(wire.to.componentId)?.group.position.toArray(),
       this.slots.get(wire.from.componentId)?.built.ends.get(wire.from.terminalId)?.toArray(),
@@ -296,8 +301,8 @@ class Table {
     if (!slot || !end) return null;
     const exit = slot.built.exit;
     return {
-      at: new THREE.Vector3(end.x, end.z, end.y).add(slot.group.position),
-      out: exit ? new THREE.Vector3(exit.x, exit.z, exit.y) : new THREE.Vector3(0, 4, 7),
+      at: new THREE.Vector3(end.x, end.z, end.y).applyQuaternion(slot.group.quaternion).add(slot.group.position),
+      out: (exit ? new THREE.Vector3(exit.x, exit.z, exit.y) : new THREE.Vector3(0, 4, 7)).applyQuaternion(slot.group.quaternion),
       upright: Boolean(exit),
     };
   }
@@ -365,8 +370,11 @@ class Table {
     for (const slot of this.slots.values()) {
       const { x, z } = slot.group.position;
       const { min, max } = slot.built.extent;
-      box.expandByPoint(new THREE.Vector3(x + min.x, FLOOR, z + min.y));
-      box.expandByPoint(new THREE.Vector3(x + max.x, FLOOR + max.z - min.z, z + max.y));
+      for (const localX of [min.x, max.x]) for (const localZ of [min.y, max.y]) {
+        const corner = new THREE.Vector3(localX, 0, localZ).applyQuaternion(slot.group.quaternion);
+        box.expandByPoint(new THREE.Vector3(x + corner.x, FLOOR, z + corner.z));
+        box.expandByPoint(new THREE.Vector3(x + corner.x, FLOOR + max.z - min.z, z + corner.z));
+      }
     }
     if (box.isEmpty()) {
       box.expandByPoint(toTable(80, 90).add(new THREE.Vector3(BOARD.x, FLOOR, BOARD.y)));

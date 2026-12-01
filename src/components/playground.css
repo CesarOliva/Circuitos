@@ -109,8 +109,6 @@
 .bb-rail-plus .bb-sign { fill: #d8433f; }
 .bb-rail-minus .bb-sign { fill: #2c6fd1; }
 .bb-hole { fill: #2a2b30; stroke: #b4b1a7; stroke-width: .8; transition: fill .15s ease, stroke .15s ease; }
-.bb-hole-linked { fill: #7db6ff; stroke: var(--accent); }
-.bb-hole-used { fill: var(--accent); stroke: #0b4fa8; }
 .bb-hole-pending { fill: var(--accent-bright); stroke: #0b4fa8; filter: drop-shadow(0 0 4px var(--accent)); }
 .bb-strip { fill: rgb(31 143 255 / 14%); stroke: var(--accent); stroke-width: 1; pointer-events: none; }
 .bb-strip-pending { fill: rgb(31 143 255 / 22%); stroke: #0b4fa8; }

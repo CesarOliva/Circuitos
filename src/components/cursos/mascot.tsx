@@ -21,6 +21,9 @@ interface SuggestedProjectsCache {
   projects: SuggestedProject[];
 }
 
+type TerminalRef = { componentId: string; terminalId: string };
+type CircuitConnection = { from: TerminalRef; to: TerminalRef };
+
 export interface ProjectCircuit {
   components: {
     id: string;
@@ -32,10 +35,7 @@ export interface ProjectCircuit {
     polarity?: string;
     detectedFromPhoto?: boolean;
   }[];
-  connections: {
-    from: { componentId: string; terminalId: string };
-    to: { componentId: string; terminalId: string };
-  }[];
+  connections: CircuitConnection[];
   approximateImport?: boolean;
   simulation: {
     success: boolean;
@@ -67,13 +67,25 @@ function getApiError(value: unknown) {
 }
 
 // Mascota flotante con chat. Las respuestas salen de replyTo (ver assistant.ts).
-export function Mascot({ courses, circuit }: { courses: Course[]; circuit?: ProjectCircuit }) {
+export function Mascot({
+  courses,
+  circuit,
+  components,
+  connections = [],
+}: {
+  courses: Course[];
+  circuit?: ProjectCircuit;
+  components?: string[];
+  connections?: CircuitConnection[];
+}) {
+  const availableComponents = circuit ? circuit.components.map((component) => component.name) : components;
+  const availableConnections = circuit?.connections ?? connections;
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([{
     from: "bot",
-    text: circuit === undefined
+    text: circuit === undefined && components === undefined
       ? GREETING
-      : "¡Hola! Soy Chip. Puedo sugerir qué estás armando y qué revisar según tus piezas, conexiones y resultados de simulación.",
+      : "¡Hola! Soy Chip. Puedo identificar proyectos y sus errores probables usando los componentes de tu área de trabajo.",
   }]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -97,10 +109,10 @@ export function Mascot({ courses, circuit }: { courses: Course[]; circuit?: Proj
   }
 
   async function handleProjectAction(action: "identify" | "errors") {
-    if (thinking || !circuit) return;
+    if (thinking || (circuit === undefined && components === undefined)) return;
     const actionLabel = action === "identify" ? "Identificar mi proyecto" : "Errores probables";
     setMessages((current) => [...current, { from: "user", text: actionLabel }]);
-    if (!circuit.components.length) {
+    if (!availableComponents?.length) {
       setMessages((current) => [...current, {
         from: "bot",
         text: "Agrega al menos un componente electrónico al área de trabajo antes de pedir sugerencias.",
@@ -108,28 +120,24 @@ export function Mascot({ courses, circuit }: { courses: Course[]; circuit?: Proj
       return;
     }
 
-    const observations = action === "errors" ? circuit.simulation?.observations : undefined;
-    if (circuit.approximateImport) {
-      setMessages((current) => [...current, {
-        from: "bot",
-        text: "La foto produjo un borrador. Las sugerencias se basan en el plano del simulador. Compara las piezas, sus valores y el cableado con la foto.",
-      }]);
-    }
-    if (observations?.length) {
-      setMessages((current) => [...current, {
-        from: "bot",
-        text: `Hallazgos de la simulación:\n\n${observations.map(observation => `- ${observation}`).join("\n")}`,
-      }]);
-    }
     setThinking(true);
     try {
-      const circuitKey = JSON.stringify(circuit);
+      const requestCircuit = circuit ?? {
+        components: (availableComponents ?? []).map((name) => ({
+          id: name,
+          name,
+          pins: [],
+        })),
+        connections: availableConnections,
+        simulation: null,
+      };
+      const circuitKey = JSON.stringify(requestCircuit);
       let projects = suggestedProjects?.circuitKey === circuitKey ? suggestedProjects.projects : null;
       if (!projects) {
         const response = await fetch("/api/projects/suggest", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: circuitKey,
+          body: JSON.stringify(requestCircuit),
         });
         let payload: unknown;
         try {
@@ -173,7 +181,7 @@ export function Mascot({ courses, circuit }: { courses: Course[]; circuit?: Proj
         <section className="mascot-panel" aria-label="Asistente Chip">
           <header className="mascot-head">
             <strong>Chip</strong>
-            <span>{circuit === undefined ? "Asistente en preparación" : "Asistente de proyectos"}</span>
+            <span>{circuit === undefined && components === undefined ? "Asistente en preparación" : "Asistente de proyectos"}</span>
           </header>
           <ol ref={logRef} className="mascot-log" aria-live="polite">
             {messages.map((message, index) => (
@@ -189,7 +197,7 @@ export function Mascot({ courses, circuit }: { courses: Course[]; circuit?: Proj
               </li>
             )}
           </ol>
-          {circuit === undefined ? (
+          {circuit === undefined && components === undefined ? (
             <div className="mascot-links">
               {courses.map((course) => (
                 <Link className="mascot-link" key={`${course.subjectSlug}/${course.slug}`} href={`/cursos/${course.slug}`}>

@@ -139,6 +139,28 @@ export default function Home() {
                 </p>
                 <span className="feature-go">Girar los modelos →</span>
               </Link>
+              <Link className="spotlight feature-card" href="/simulador">
+                <span className="fv fv-tutorial" aria-hidden="true">
+                  <svg viewBox="0 0 180 120" fill="none">
+                    <path className="tutorial-line" d="M38 30h104M38 60h104M38 90h104" />
+                    <circle className="tutorial-step" cx="38" cy="30" r="12" /><circle className="tutorial-step" cx="38" cy="60" r="12" /><circle className="tutorial-step" cx="38" cy="90" r="12" />
+                    <path className="tutorial-check" d="m33 30 4 4 7-8m-11 34 4 4 7-8m-11 34 4 4 7-8" />
+                    <rect className="tutorial-part" x="91" y="22" width="28" height="16" rx="4" /><path className="tutorial-wire" d="M119 30h18" />
+                    <rect className="tutorial-part" x="91" y="52" width="40" height="16" rx="4" /><path className="tutorial-wire" d="M131 60h6" />
+                    <rect className="tutorial-part" x="91" y="82" width="50" height="16" rx="4" /><path className="tutorial-wire" d="M141 90h-4" />
+                  </svg>
+                </span>
+                <span className="feature-head">
+                  <span className="feature-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M7 3.5h8l4 4v13H7z" /><path d="M15 3.5v5h4M10 13h6M10 17h6" />
+                    </svg>
+                  </span>
+                  <h3>Tutoriales</h3>
+                </span>
+                <p>Aprende a armar circuitos con ejemplos guiados paso a paso, con o sin protoboard, directamente en el simulador.</p>
+                <span className="feature-go">Explorar tutoriales →</span>
+              </Link>
               {/* <Link className="spotlight feature-card" href="/componentes/fallos">
                 <span className="fv fv-fault" aria-hidden="true">
                   <svg viewBox="0 0 80 70">

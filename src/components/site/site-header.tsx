@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "./theme-toggle";
+import { BrandMark } from "@/components/intro3d/brand";
 
 const LINKS = [
   { href: "/", label: "Inicio" },
@@ -17,8 +18,13 @@ export function SiteHeader() {
     <header className="site-header">
       <div className="site-header-inner">
         <Link className="site-brand" href="/" aria-label="Xirkuitree, inicio">
-          <span className="site-brand-mark" aria-hidden="true">X</span>
-          <span className="site-brand-name">Xirkuitree</span>
+          {/* Isotipo: árbol de pistas con LEDs (el mismo de la intro) */}
+          <span className="site-brand-mark" aria-hidden="true">
+            <BrandMark className="site-brand-symbol" />
+          </span>
+          <span className="site-brand-name" aria-hidden="true">
+            Xirkui<span className="site-brand-accent">tree</span>
+          </span>
         </Link>
         <nav className="site-nav" aria-label="Secciones del sitio">
           {LINKS.map(({ href, label }) => {

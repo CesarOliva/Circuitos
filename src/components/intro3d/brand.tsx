@@ -1,9 +1,10 @@
 /*
-  Marca de Xirkuitree, propuesta C «Unión esquemática»: dos conductores se unen en un punto
-  relleno turquesa (convención de esquemáticos: unión = conexión) y un tronco baja a una segunda
-  unión que se abre en dos raíces —circuito + tree—. Los extremos son terminales.
-  Todos los trazos usan pathLength="1" para dibujarlos con stroke-dashoffset de 1 a 0.
+  Marca de Xirkuitree: un árbol de pistas de circuito con un LED al final de cada rama; sólo el
+  LED turquesa está encendido —circuito + tree—. La usan la intro y el encabezado del sitio.
+  Todos los trazos usan pathLength="1" para que la intro los dibuje con stroke-dashoffset de 1 a 0.
 */
+
+import { useId } from "react";
 
 export const BRAND_NAME = "Xirkuitree";
 /** Parte del nombre que va en color de acento. */
@@ -20,7 +21,7 @@ const LED_BODY = "M-15 -24V-42A15 15 0 0 1 15 -42V-24Z";
  * arriba con las patas en (0, 0). `x`, `y` y `angle` lo colocan al final de una pista.
  * Apagado se dibuja en contorno; encendido, relleno y con resplandor.
  */
-function Led({ x, y, angle, lit }: { x: number; y: number; angle: number; lit?: boolean }) {
+function Led({ x, y, angle, lit, fx }: { x: number; y: number; angle: number; lit?: boolean; fx: string }) {
   const color = lit ? ACCENT : INK;
   return (
     <g transform={`translate(${x} ${y}) rotate(${angle}) scale(1.3)`}>
@@ -29,12 +30,12 @@ function Led({ x, y, angle, lit }: { x: number; y: number; angle: number; lit?: 
         {lit ? (
           <g data-glow>
             {/* halo amplio y suave */}
-            <circle cx="0" cy="-38" r="34" fill={ACCENT} opacity="0.45" filter="url(#x3d-led-halo)" />
+            <circle cx="0" cy="-38" r="34" fill={ACCENT} opacity="0.45" filter={`url(#${fx}-halo)`} />
             {/* resplandor cercano */}
             <path
               d={LED_BODY}
               fill={ACCENT}
-              filter="url(#x3d-led-glow)"
+              filter={`url(#${fx}-glow)`}
               transform="translate(0 -36) scale(1.7) translate(0 36)"
             />
           </g>
@@ -49,7 +50,7 @@ function Led({ x, y, angle, lit }: { x: number; y: number; angle: number; lit?: 
           <path d={LED_BODY} />
         </g>
         {/* núcleo de luz dentro del domo: el punto más brillante del LED */}
-        {lit ? <ellipse data-glow cx="0" cy="-40" rx="8" ry="10" fill="#E6FFF8" filter="url(#x3d-led-core)" /> : null}
+        {lit ? <ellipse data-glow cx="0" cy="-40" rx="8" ry="10" fill="#E6FFF8" filter={`url(#${fx}-core)`} /> : null}
       </g>
     </g>
   );
@@ -61,16 +62,18 @@ function Led({ x, y, angle, lit }: { x: number; y: number; angle: number; lit?: 
  * Versión para fondo oscuro: pistas y LEDs claros, LED activo en turquesa eléctrico.
  */
 export function BrandMark({ className }: { className?: string }) {
+  // Ids únicos para los filtros: en Inicio la intro y el encabezado muestran el isotipo a la vez.
+  const fx = `led${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
     <svg className={className} viewBox="8 20 374 340" fill="none" aria-hidden="true">
       <defs>
-        <filter id="x3d-led-glow" x="-150%" y="-150%" width="400%" height="400%">
+        <filter id={`${fx}-glow`} x="-150%" y="-150%" width="400%" height="400%">
           <feGaussianBlur stdDeviation="10" />
         </filter>
-        <filter id="x3d-led-halo" x="-200%" y="-200%" width="500%" height="500%">
+        <filter id={`${fx}-halo`} x="-200%" y="-200%" width="500%" height="500%">
           <feGaussianBlur stdDeviation="22" />
         </filter>
-        <filter id="x3d-led-core" x="-100%" y="-100%" width="300%" height="300%">
+        <filter id={`${fx}-core`} x="-100%" y="-100%" width="300%" height="300%">
           <feGaussianBlur stdDeviation="3" />
         </filter>
       </defs>
@@ -88,10 +91,10 @@ export function BrandMark({ className }: { className?: string }) {
         />
       </g>
       {/* LEDs al final de cada rama, en la dirección de su pista */}
-      <Led x={170.6} y={91.4} angle={45} />
-      <Led x={305.6} y={122.4} angle={45} />
-      <Led x={87.5} y={178} angle={-90} />
-      <Led x={277.5} y={240} angle={90} lit />
+      <Led x={170.6} y={91.4} angle={45} fx={fx} />
+      <Led x={305.6} y={122.4} angle={45} fx={fx} />
+      <Led x={87.5} y={178} angle={-90} fx={fx} />
+      <Led x={277.5} y={240} angle={90} lit fx={fx} />
     </svg>
   );
 }

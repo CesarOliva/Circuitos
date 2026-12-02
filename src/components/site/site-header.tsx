@@ -30,6 +30,7 @@ export function SiteHeader() {
             );
           })}
         </nav>
+        <ThemeToggle />
         <Link
           className="site-login"
           href="/iniciar-sesion"
@@ -37,7 +38,6 @@ export function SiteHeader() {
         >
           Iniciar sesión
         </Link>
-        <ThemeToggle />
       </div>
     </header>
   );

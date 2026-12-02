@@ -6,7 +6,6 @@ import { Plate } from "@/components/iso/react/draw";
 import { CATALOG, specOf } from "@/components/simulador/catalog";
 import { BOARD_LIST, specOfBoard } from "@/components/simulador/boards";
 import { Caption, figureNumber } from "@/components/simulador/caption";
-import { ConFicha } from "@/components/simulador/fichas/con-ficha";
 import { Viewer3D } from "@/components/simulador3d/viewer";
 
 export const metadata: Metadata = {
@@ -44,22 +43,18 @@ export default async function Componentes3DPage({ searchParams }: PageProps<"/co
         {specs.map((spec, index) => {
           const idle = `${spec.terminals.length} terminales`;
           return (
-            <ConFicha key={spec.id} slug={CATALOG[index].component.type}>
-              <Plate fig={figureNumber(index, spec)} title={spec.title} hint="Arrastra para girar" readout={idle} caption={<Caption spec={spec} />}>
-                <Viewer3D key="stage" spec={spec} idle={idle} mount={loose ? "loose" : "board"} />
-              </Plate>
-            </ConFicha>
+            <Plate key={spec.id} fig={figureNumber(index, spec)} title={spec.title} hint="Arrastra para girar" readout={idle} caption={<Caption spec={spec} linkToFicha />}>
+              <Viewer3D key="stage" spec={spec} idle={idle} mount={loose ? "loose" : "board"} />
+            </Plate>
           );
         })}
         {BOARD_LIST.map((design, index) => {
           const spec = specOfBoard(design);
           const idle = `${spec.terminals.length} terminales`;
           return (
-            <ConFicha key={spec.id} slug={design.id}>
-              <Plate fig={figureNumber(specs.length + index, spec)} title={spec.title} hint="Arrastra para girar" readout={idle} caption={<Caption spec={spec} />}>
-                <Viewer3D spec={spec} idle={idle} mount={loose ? "loose" : "board"} />
-              </Plate>
-            </ConFicha>
+            <Plate key={spec.id} fig={figureNumber(specs.length + index, spec)} title={spec.title} hint="Arrastra para girar" readout={idle} caption={<Caption spec={spec} linkToFicha />}>
+              <Viewer3D spec={spec} idle={idle} mount={loose ? "loose" : "board"} />
+            </Plate>
           );
         })}
       </section>

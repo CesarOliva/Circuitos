@@ -23,7 +23,7 @@ function marks(art: Art, pads: Plane[], cues: Cues, top: Point) {
   if (cues.wave) art.line(polyline(waveOn(top)), { tone: "red", className: "sim-mark" });
 }
 
-export function ComponentFigure({ entry, index, fault }: { entry: Entry; index: number; fault?: Fault }) {
+export function ComponentFigure({ entry, index, fault, linkToFicha }: { entry: Entry; index: number; fault?: Fault; linkToFicha?: boolean }) {
   const { component, className, title } = entry;
   const piece = PIECES[component.type];
   const layout = LAYOUT[component.type];
@@ -55,7 +55,7 @@ export function ComponentFigure({ entry, index, fault }: { entry: Entry; index: 
   const plate = fault ? `${title} · ${fault.label}` : title;
 
   return (
-    <Plate fig={figureNumber(index, spec)} title={plate} hint="Pasa sobre un terminal" readout={idle} caption={<Caption spec={spec} fault={fault} />}>
+    <Plate fig={figureNumber(index, spec)} title={plate} hint="Pasa sobre un terminal" readout={idle} caption={<Caption spec={spec} fault={fault} linkToFicha={linkToFicha} />}>
       <Specimen key="stage" label={`${plate}: placa con sus ${ids.length} terminales`} idle={idle} terminals={spec.terminals}>
         <svg className="iso-svg" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`${plate} (${className}) montado en una placa con bornes ${ids.join(", ")}`} focusable="false">
           {art.nodes}

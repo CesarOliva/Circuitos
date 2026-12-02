@@ -49,7 +49,7 @@ export function CtaZoom() {
                   <path className="cta-trace" d={trace.d} />
                   <circle className="cta-via" cx={trace.via[0]} cy={trace.via[1]} r="6" />
                   <path
-                    className="cta-pulse"
+                    className={`cta-pulse${trace.reverse ? " cta-pulse-in" : ""}`}
                     pathLength="1"
                     d={trace.d}
                     style={{ animationDuration: `${trace.seconds}s`, animationDelay: `${trace.delay}s`, animationDirection: trace.reverse ? "reverse" : "normal" }}

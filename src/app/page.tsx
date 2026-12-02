@@ -2,15 +2,24 @@ import { Fragment, type CSSProperties } from "react";
 import Link from "next/link";
 import { Reveal } from "@/components/landing/reveal";
 import { IntroScreen } from "@/components/landing/intro-screen";
+import HeroCircuit3D from "@/components/landing/hero-circuit-3d";
 import { HowItWorks } from "@/components/landing/how-it-works";
 import { CtaZoom } from "@/components/landing/cta-zoom";
 import "@/components/landing/landing.css";
 
-const HERO_WORDS = ["Arma,", "simula", "y", "entiende", "tus", "circuitos."];
+const HERO_LINES: Array<Array<{ word: string; accent?: boolean }>> = [
+  [{ word: "Arma," }, { word: "simula" }],
+  [{ word: "y" }, { word: "entiende", accent: true }, { word: "tus" }],
+  [{ word: "circuitos." }],
+];
+const HERO_WORDS = HERO_LINES.flat();
 // Posición de la primera letra de cada palabra en la frase, para escalonar las letras con --i.
-const HERO_STARTS = HERO_WORDS.map((_, index) => HERO_WORDS.slice(0, index).join(" ").length + (index ? 1 : 0));
+const HERO_STARTS = HERO_WORDS.map(
+  (_, index) => HERO_WORDS.slice(0, index).map((item) => item.word).join(" ").length + (index ? 1 : 0),
+);
 
 export default function Home() {
+  let wordCursor = 0;
   return (
     <>
       <IntroScreen />
@@ -18,27 +27,35 @@ export default function Home() {
       <main className="landing">
         <section className="hero">
           <div className="hero-copy">
-            <p className="hero-badge">
-              <span className="hero-badge-dot" aria-hidden="true" /> Simulador de circuitos en el navegador
-            </p>
             <h1 aria-label="Arma, simula y entiende tus circuitos.">
-              {HERO_WORDS.map((word, index) => (
-                <Fragment key={word}>
-                  <span className={`hw${word === "entiende" ? " hero-accent" : ""}`} aria-hidden="true">
-                    {[...word].map((letter, position) => (
-                      <span key={position} style={{ "--i": HERO_STARTS[index] + position } as CSSProperties}>
-                        {letter}
-                      </span>
-                    ))}
-                  </span>
-                  {index < HERO_WORDS.length - 1 ? " " : null}
-                </Fragment>
+              {HERO_LINES.map((line, lineIndex) => (
+                <span
+                  key={lineIndex}
+                  className={`hero-line${lineIndex > 0 ? " hero-line-overlap" : ""}`}
+                >
+                  {line.map((item, idx) => {
+                    const globalIndex = wordCursor++;
+                    return (
+                      <Fragment key={item.word}>
+                        <span className={`hw${item.accent ? " hero-accent" : ""}`} aria-hidden="true">
+                          {[...item.word].map((letter, position) => (
+                            <span
+                              key={position}
+                              style={{ "--i": HERO_STARTS[globalIndex] + position } as CSSProperties}
+                            >
+                              {letter}
+                            </span>
+                          ))}
+                        </span>
+                        {idx < line.length - 1 ? " " : null}
+                      </Fragment>
+                    );
+                  })}
+                </span>
               ))}
             </h1>
             <p className="hero-lead">
-              Coloca componentes sobre una protoboard, conecta sus terminales con cables y resuelve el circuito en corriente
-              directa al instante. Cada pieza existe también como figura isométrica y modelo 3D giratorio, con sus terminales,
-              sus propiedades reales y los fallos de su ficha técnica.
+              Coloca componentes en la protoboard, cablea y mira el circuito funcionar al instante.
             </p>
             <div className="hero-ctas">
               <Link className="cta-primary" href="/simulador">
@@ -49,6 +66,7 @@ export default function Home() {
               </Link>
             </div>
           </div>
+          <HeroCircuit3D />
         </section>
 
       </main>
@@ -56,7 +74,7 @@ export default function Home() {
       <div className="landing">
         <Reveal>
           <section className="features" aria-label="Secciones del sitio">
-            <h2>Todo el laboratorio, en cuatro ventanas</h2>
+            <h2>Elige el modo de laboratorio que quieras</h2>
             <div className="features-grid">
               <Link className="spotlight feature-card" href="/simulador">
                 <span className="fv fv-sim" aria-hidden="true">
@@ -82,8 +100,8 @@ export default function Home() {
                   <h3>Simulador</h3>
                 </span>
                 <p>
-                  Arrastra fuentes, pasivos, controles, sensores, actuadores y semiconductores a la protoboard, cablea sus
-                  terminales y pulsa Simular: el solucionador DC calcula voltajes y corrientes en vivo.
+                  Arrastra componentes a la protoboard, conéctalos con cables y pulsa Simular para ver el circuito
+                  funcionando.
                 </p>
                 <span className="feature-go">Abrir el simulador →</span>
               </Link>
@@ -108,8 +126,7 @@ export default function Home() {
                   <h3>Componentes</h3>
                 </span>
                 <p>
-                  La galería isométrica instancia la clase real de cada componente: los bornes, el readout y la lista de
-                  propiedades salen directamente del modelo de simulación.
+                  Explora los modelos 2D de componentes y placas. Identifica sus terminales y consulta la ficha técnica de cada uno.
                 </p>
                 <span className="feature-go">Ver la galería →</span>
               </Link>
@@ -134,8 +151,7 @@ export default function Home() {
                   <h3>En 3D</h3>
                 </span>
                 <p>
-                  Cada componente como modelo 3D que se puede girar, montado en su placa o suelto, como sale de la bolsa.
-                  Sigue cada terminal hasta su borne o hasta la punta de su patita.
+                  Gira cada componente en 3D con el mouse y acércate para ver sus terminales.
                 </p>
                 <span className="feature-go">Girar los modelos →</span>
               </Link>

@@ -9,6 +9,7 @@ import { formatProperty, specOf } from "@/components/simulador/catalog";
 import { FICHAS, LECCIONES, entradaDeFicha, fichaPorSlug } from "@/components/simulador/fichas";
 import { Cuestionario } from "@/components/simulador/fichas/cuestionario";
 import { IndiceFicha } from "@/components/simulador/fichas/indice-ficha";
+import { ResultadoEsperado } from "@/components/simulador/fichas/resultado-esperado";
 import { Validador } from "@/components/simulador/fichas/validador";
 import { BOARD_SPECS, describirLimite, describirRango, formatear, formatearValor, specPorFicha, type BoardSpecId } from "@/data/componentSpecs";
 
@@ -273,9 +274,7 @@ export default async function FichaPage({ params }: PageProps<"/componentes/[com
                       <code>{prueba.codigo}</code>
                     </pre>
                   )}
-                  <p className="ficha-esperado">
-                    <span className="ficha-etiqueta">Resultado esperado</span> {prueba.esperado}
-                  </p>
+                  <ResultadoEsperado>{prueba.esperado}</ResultadoEsperado>
                 </li>
               ))}
             </ol>

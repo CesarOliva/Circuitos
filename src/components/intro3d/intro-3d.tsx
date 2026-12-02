@@ -16,7 +16,7 @@ import "./intro-3d.css";
 
   Modos, elegidos una sola vez al montar:
     · "3d"    → escena WebGL completa (calidad alta o reducida según la pantalla y el equipo).
-    · "lite"  → sin WebGL (o si falla): sólo el destello y la marca, con los mismos tiempos.
+    · "lite"  → sin WebGL (o si falla): sólo la marca, con los mismos tiempos.
     · "still" → el sistema pide menos movimiento: la marca aparece quieta un momento y sigue.
 */
 
@@ -150,13 +150,10 @@ export default function Intro3D({ onDone, exitMs = 280 }: Props) {
     const q = <T extends Element>(selector: string) => Array.from(el.querySelectorAll<T>(selector));
     const tl = buildIntroTimeline(state.current, {
       canvas: el.querySelector<HTMLElement>(".x3d-canvas"),
-      flash: el.querySelector<HTMLElement>(".x3d-flash")!,
       brand: el.querySelector<HTMLElement>(".x3d-brand")!,
       markPaths: q("[data-draw]"),
       markNodes: q("[data-node]"),
       letters: q<HTMLElement>("[data-letter]"),
-      sheen: el.querySelector<HTMLElement>(".x3d-sheen")!,
-      tag: el.querySelector<HTMLElement>(".x3d-tag")!,
     });
     tl.time(0);
     timeline.current = tl;
@@ -239,15 +236,11 @@ export default function Intro3D({ onDone, exitMs = 280 }: Props) {
         </div>
       ) : null}
 
-      <div className="x3d-flash" aria-hidden="true" />
-
       <div className="x3d-brand">
         <BrandMark className="x3d-mark" />
         <div className="x3d-wordmark">
           <BrandName className="x3d-name" />
-          <span className="x3d-sheen" aria-hidden="true" />
         </div>
-        <p className="x3d-tag">Simulación de circuitos · Identificación con IA</p>
       </div>
 
       <button type="button" className="x3d-skip" onClick={finish}>

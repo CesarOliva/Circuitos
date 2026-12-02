@@ -31,29 +31,6 @@
   height: 100% !important;
 }
 
-/* Destello final: un núcleo blanco azulado y un halo ancho, mezclados en "screen" sobre la escena */
-.x3d-flash {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: max(160vmax, 900px);
-  aspect-ratio: 1;
-  translate: -50% -50%;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgb(255 255 255 / 85%) 0%,
-    rgb(207 234 255 / 70%) 4%,
-    rgb(92 184 255 / 32%) 12%,
-    rgb(31 143 255 / 10%) 26%,
-    transparent 48%
-  );
-  mix-blend-mode: screen;
-  opacity: 0;
-  pointer-events: none;
-  will-change: transform, opacity;
-}
-
 /* Marca */
 .x3d-brand {
   position: relative;
@@ -110,26 +87,6 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-}
-
-/* Barrido de luz sobre el nombre, una sola vez */
-.x3d-sheen {
-  position: absolute;
-  inset: -20% 0;
-  background: linear-gradient(100deg, transparent 35%, rgb(255 255 255 / 55%) 50%, transparent 65%);
-  mix-blend-mode: overlay;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.x3d-tag {
-  margin: 0;
-  font-family: var(--font-plex-mono), ui-monospace, monospace;
-  font-size: clamp(0.62rem, 1.5vmin, 0.8rem);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: #8392ad;
-  opacity: 0;
 }
 
 /* Saltar */

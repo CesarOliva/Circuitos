@@ -12,8 +12,8 @@ import { gsap } from "gsap";
   objeto 3D los lee en su useFrame. Las capas HTML sí las anima GSAP directamente.
 
     0.0 – 1.0  pistas luminosas que se dibujan desde fuera y chispas
-    1.0 – 2.0  las pistas llegan al centro, un pulso de energía las recorre y enciende el núcleo, acercamiento
-    2.0 – 3.0  todo converge al centro, destello, logotipo y nombre; la escena 3D se apaga limpia
+    1.0 – 2.0  las pistas llegan al centro, un pulso de energía las recorre, acercamiento
+    2.0 – 3.0  todo converge al centro, logotipo y nombre; la escena 3D se apaga limpia
 */
 
 export const INTRO_SECONDS = 3;
@@ -59,13 +59,10 @@ export function createIntroState(): IntroState {
 export type IntroDom = {
   /** contenedor del lienzo 3D (puede faltar en los modos sin WebGL) */
   canvas: HTMLElement | null;
-  flash: HTMLElement;
   brand: HTMLElement;
   markPaths: Element[];
   markNodes: Element[];
   letters: HTMLElement[];
-  sheen: HTMLElement;
-  tag: HTMLElement;
 };
 
 export function buildIntroTimeline(S: IntroState, dom: IntroDom) {
@@ -82,22 +79,14 @@ export function buildIntroTimeline(S: IntroState, dom: IntroDom) {
   tl.to(S, { reveal: 1, duration: 0.45 }, 1.0)
     .to(S, { pulseAmp: 1, duration: 0.08 }, 1.2)
     .to(S, { pulse: 1.15, duration: 0.55, ease: "power1.in" }, 1.2)
-    // el pulso llega al centro y enciende el núcleo de energía
-    .to(S, { core: 0.45, duration: 0.3 }, 1.62)
     .to(S, { bloom: 1.5, duration: 0.25 }, 1.65);
 
-  // ── 2.0 – 3.0 · convergencia, destello y marca ─────────────────────────────────────
-  // El destello va ANTES del nombre: si coinciden, el blanco tapa la animación de las letras.
+  // ── 2.0 – 3.0 · convergencia y marca ───────────────────────────────────────────────
   tl.to(S, { converge: 1, duration: 0.4, ease: "power3.in" }, 2.0)
-    .to(S, { core: 1, duration: 0.36, ease: "power2.in" }, 2.0)
-    .to(S, { bloom: 3, duration: 0.12, ease: "power2.in" }, 2.3)
-    .to(S, { bloom: 0.6, duration: 0.33 }, 2.42)
+    .to(S, { bloom: 0.6, duration: 0.45 }, 2.0)
     .to(S, { fade: 0, duration: 0.24, ease: "power1.inOut" }, 2.38)
     // El lienzo 3D se apaga del todo: el final queda en el color exacto del fondo del sitio.
     .to(dom.canvas ?? {}, { opacity: 0, duration: 0.25, ease: "power1.inOut" }, 2.45)
-    // Destello: crece rápido, se va despacio
-    .fromTo(dom.flash, { opacity: 0, scale: 0.55 }, { opacity: 1, scale: 1, duration: 0.08, ease: "power2.in" }, 2.33)
-    .to(dom.flash, { opacity: 0, scale: 1.25, duration: 0.26 }, 2.41)
     // Marca: el símbolo se traza como pistas y sus nodos se encienden
     .fromTo(dom.brand, { opacity: 0, scale: 0.94 }, { opacity: 1, scale: 1, duration: 0.3, ease: "power3.out" }, 2.38)
     .fromTo(dom.markPaths, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.3, stagger: 0.03, ease: "power2.inOut" }, 2.4)
@@ -108,9 +97,7 @@ export function buildIntroTimeline(S: IntroState, dom: IntroDom) {
       { opacity: 0, yPercent: 65, filter: "blur(10px)" },
       { opacity: 1, yPercent: 0, filter: "blur(0px)", duration: 0.28, stagger: 0.02, ease: "power3.out" },
       2.48,
-    )
-    .fromTo(dom.sheen, { xPercent: -130, opacity: 1 }, { xPercent: 130, duration: 0.28, ease: "power2.inOut" }, 2.72)
-    .fromTo(dom.tag, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.22 }, 2.74);
+    );
 
   // La línea de tiempo dura exactamente INTRO_SECONDS aunque la última animación termine antes.
   tl.set({}, {}, INTRO_SECONDS);

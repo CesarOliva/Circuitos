@@ -8,7 +8,7 @@ import { buildIntroTimeline, INTRO_MS, INTRO_SECONDS } from "./timeline";
 import "./intro-3d.css";
 
 /*
-  Intro de Xirkuitree: el nombre aparece sobre el fondo oscuro, 3000 ms exactos y luego un
+  Intro de Xirkuitree: el logotipo (isotipo + nombre) aparece sobre el fondo oscuro, 3000 ms exactos y luego un
   desvanecido de salida.
 
   Este módulo toca `window` al iniciar: impórtalo con next/dynamic y { ssr: false }
@@ -84,6 +84,8 @@ export default function Intro3D({ onDone, exitMs = 280 }: Props) {
     if (!el) return;
     const tl = buildIntroTimeline({
       brand: el.querySelector<HTMLElement>(".x3d-brand")!,
+      markPaths: Array.from(el.querySelectorAll("[data-draw]")),
+      markNodes: Array.from(el.querySelectorAll("[data-node]")),
       letters: Array.from(el.querySelectorAll<HTMLElement>("[data-letter]")),
     });
     tl.time(0);
@@ -142,7 +144,7 @@ export default function Intro3D({ onDone, exitMs = 280 }: Props) {
     >
       <div className="x3d-brand">
         <div className="x3d-wordmark">
-          <BrandName className="x3d-name" />
+          <BrandName className="x3d-name" mark />
         </div>
       </div>
 

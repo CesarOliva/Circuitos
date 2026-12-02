@@ -49,8 +49,23 @@
   line-height: 1;
   letter-spacing: -0.035em;
   white-space: nowrap;
-  /* El resplandor va en el título y no en las letras: GSAP anima el filter (blur) de cada letra. */
-  filter: drop-shadow(0 0 22px rgb(31 143 255 / 30%));
+  color: #eaf2f1;
+}
+
+/* Isotipo delante del nombre, en la proporción del logotipo original: el símbolo mide ≈ 1.9 veces
+   la altura de la mayúscula (≈ 0.698 em en IBM Plex Sans) y baja un poco de la línea base. */
+.x3d-mark {
+  display: inline-block;
+  width: 1.56em;
+  height: 1.5em;
+  margin-right: 0.12em;
+  vertical-align: -0.3em;
+  overflow: visible;
+}
+
+.x3d-mark [data-draw] {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
 }
 
 .x3d-name [data-letter] {
@@ -62,7 +77,6 @@
 /* "tree" en turquesa eléctrico */
 .x3d-name .is-accent {
   color: #00d2a5;
-  text-shadow: 0 0 18px rgb(0 210 165 / 45%);
 }
 
 /* Saltar */

@@ -1,4 +1,60 @@
 /* Technical sheets: the gallery's dark tokens (.iso.sim-gallery), laid out as a document. */
+
+/* Escala tipográfica de lectura, sólo para las fichas (el resto del sitio conserva la suya):
+   proporción 1.25 con texto base de 16 px.            antes → ahora
+     --text-xs   etiquetas mono en mayúsculas           12 → 12 px
+     --text-sm   índice, tablas, texto secundario       13 → 14 px
+     --text-base texto de lectura                       14 → 16 px
+     --text-md   títulos h3                             16 → 20 px
+     --text-lg   títulos de sección h2                  18 → 25 px
+     --text-2xl  título de la ficha h1                  28 → 32–40 px */
+.ficha {
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-md: 1.25rem;
+  --text-lg: 1.5625rem;
+  --text-2xl: clamp(2rem, 1.6rem + 1.5vw, 2.5rem);
+}
+
+/* La figura isométrica conserva su escala original: está maquetada para esos tamaños */
+.ficha .iso-figure {
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+}
+
+.ficha .sim-header h1 {
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.ficha .sim-header p:not(.ficha-ruta) {
+  font-size: 1.125rem; /* introducción de la ficha: 18 px */
+  line-height: 1.55;
+}
+
+.ficha-contenido h2,
+.ficha-contenido h3 {
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+/* Ancho de línea cómodo para leer: ~72 caracteres */
+.ficha-contenido p,
+.ficha-contenido ul > li {
+  max-width: 72ch;
+}
+
+/* Cifras de ancho fijo: los valores de tablas y lecturas no «bailan» */
+.ficha-tabla,
+.ficha-lecturas,
+.ficha-valor {
+  font-variant-numeric: tabular-nums;
+}
+
 .ficha .sim-header,
 .ficha-cuerpo {
   max-width: 1100px;
@@ -68,7 +124,7 @@
 }
 
 .ficha-contenido section {
-  scroll-margin-top: 24px;
+  scroll-margin-top: 84px; /* deja libre el encabezado fijo del sitio (60 px) al saltar desde el índice */
   display: grid;
   gap: 12px;
   align-content: start;

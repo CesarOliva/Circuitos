@@ -9,9 +9,11 @@ from PIL import Image
 
 from analyze import (
     Detection,
+    align_short_rail_pair,
     box_keypoints,
     calibrate_rail_holes,
     calibrate_terminal_holes,
+    canonical_label,
     detect_board_corners,
     detect_pin_headers,
     detect_wires,
@@ -27,10 +29,96 @@ from analyze import (
     rectify_board,
     remove_duplicate_boxes,
     transform_detection,
+    wide_rail_bridges,
+    wide_terminal_grid,
+    wire_hole_at,
 )
 
 
 class CoordinateMappingTests(unittest.TestCase):
+    def test_aligns_a_short_rail_pair_only_if_both_alternatives_are_near(self):
+        holes = {"top+1": np.array([25, 54]), "top+2": np.array([50, 54])}
+        wires = [
+            {"fromHole": "top+2", "toHole": "a1", "from": {"x": 45 / 799 - 0.5, "y": 44 / 459 - 0.5}},
+            {"fromHole": "top+3", "toHole": "a2", "from": {"x": 61 / 799 - 0.5, "y": 46 / 459 - 0.5}},
+        ]
+        align_short_rail_pair(wires, {"top+1": np.array([10, 54]), "top+2": holes["top+2"]}, 24, 799, 459)
+        self.assertEqual([wire["fromHole"] for wire in wires], ["top+2", "top+3"])
+        # This rail calibration starts at column 2; infer column 1
+        # from the two adjacent positions when both tips support it.
+        align_short_rail_pair(wires, {"top+2": holes["top+2"], "top+3": np.array([75, 54])}, 24, 799, 459)
+        self.assertEqual([wire["fromHole"] for wire in wires], ["top+1", "top+2"])
+
+    def test_distinguishes_touching_short_jumpers_by_saturation(self):
+        mask = np.zeros((70, 48), dtype=np.uint8)
+        mask[5:65, 6:42] = 1
+        saturation = mask * 100
+        saturation[5:65, 7:20] = 210
+        saturation[5:65, 27:41] = 215
+
+        self.assertEqual(separate_touching_wires(mask, 24), [])
+        self.assertEqual(separate_touching_wires(mask, 24, mask * 100), [])
+        paths = separate_touching_wires(mask, 24, saturation)
+        self.assertEqual(len(paths), 2)
+        self.assertLess(paths[0][0][1], paths[1][0][1])
+        self.assertLess(paths[0][-1][1], paths[1][-1][1])
+
+    def test_rail_tie_keeps_the_nearest_polarity(self):
+        holes = {"top+29": np.array([720, 41]), "top-29": np.array([720, 18])}
+        self.assertEqual(wire_hole_at(np.array([720, 31]), np.array([720, 40]), holes, 24, set()), "top+29")
+
+    def test_touching_parallel_jumpers_keep_their_order(self):
+        mask = np.zeros((70, 200), dtype=np.uint8)
+        upper = np.array([[10, 25], [75, 25], [100, 32], [125, 25], [190, 25]])
+        lower = np.array([[10, 47], [75, 47], [100, 36], [125, 47], [190, 47]])
+        for strand in (upper, lower):
+            cv2.polylines(mask, [strand], False, 1, 9)
+        paths = separate_touching_wires(mask, 24)
+        self.assertEqual(len(paths), 2)
+        self.assertLess(paths[0][0][0], paths[1][0][0])
+        self.assertLess(paths[0][-1][0], paths[1][-1][0])
+
+    def test_wide_grid_ignores_a_column_clipped_at_the_right_edge(self):
+        value = np.full((460, 800), 225, dtype=np.uint8)
+        for y in (108, 130, 152, 174, 196, 260, 281, 302, 323, 344):
+            for x in range(16, 796, 13):
+                cv2.rectangle(value, (x - 2, y - 2), (x + 2, y + 2), 35, -1)
+            cv2.rectangle(value, (794, y - 2), (798, y + 2), 35, -1)
+        grid = wide_terminal_grid(value)
+        self.assertIsNotNone(grid)
+        self.assertEqual(len(grid[0]), 60)
+
+    def test_bridges_only_colored_rails_that_cross_the_cut(self):
+        rgb = np.full((460, 800, 3), 225, dtype=np.uint8)
+        columns = np.arange(60) * 12 + 40
+        cv2.line(rgb, (30, 20), (760, 20), (210, 50, 50), 3)
+        cv2.line(rgb, (30, 46), (380, 46), (50, 100, 220), 3)
+        cv2.line(rgb, (410, 46), (760, 46), (50, 100, 220), 3)
+        cv2.line(rgb, (30, 410), (760, 410), (50, 100, 220), 3)
+        self.assertEqual(wide_rail_bridges(rgb, columns), [
+            {"afterColumn": 30, "rail": "top+"},
+            {"afterColumn": 30, "rail": "bottom-"},
+        ])
+
+    def test_maps_the_dip_switch_prompt_to_a_component(self):
+        self.assertEqual(canonical_label("red DIP switch with white toggles"), "switch")
+
+    def test_wide_grid_is_distinguished_from_editor_grid(self):
+        for columns, pitch in ((30, 24), (60, 12), (63, 12)):
+            with self.subTest(columns=columns):
+                value = np.full((460, 800), 225, dtype=np.uint8)
+                for y in (108, 130, 152, 174, 196, 260, 281, 302, 323, 344):
+                    for column in range(columns):
+                        x = 26 + pitch * column
+                        cy = round(y - 0.02 * (x - 400))
+                        cv2.rectangle(value, (x - 2, cy - 2), (x + 2, cy + 2), 35, -1)
+                grid = wide_terminal_grid(value)
+                if columns == 30:
+                    self.assertIsNone(grid)
+                else:
+                    self.assertIsNotNone(grid)
+                    self.assertEqual(len(grid[0]), columns)
+
     def test_imports_a_portrait_board_on_white_when_the_model_misses_it(self):
         image = np.full((460, 860, 3), 255, dtype=np.uint8)
         board = image[7:440, 290:572]
@@ -163,6 +251,15 @@ class CoordinateMappingTests(unittest.TestCase):
             {wire["fromHole"] or wire["toHole"] for wire in wires},
             {"top+1", "top+2"},
         )
+
+    def test_red_jumper_keeps_less_saturated_ends(self):
+        image = np.full((460, 800, 3), 225, dtype=np.uint8)
+        cv2.line(image, (100, 190), (100, 135), (143, 93, 99), 8)
+        cv2.line(image, (100, 135), (235, 135), (170, 55, 65), 8)
+        cv2.line(image, (235, 135), (235, 190), (143, 93, 99), 8)
+        wires = detect_wires(Image.fromarray(image), [])
+        self.assertEqual(len(wires), 1)
+        self.assertGreater(min(wires[0]["from"]["y"], wires[0]["to"]["y"]), 0.40 - 0.5)
 
     def test_recognizes_one_header_from_its_row_of_contacts(self):
         image = np.full((100, 240, 3), 225, dtype=np.uint8)

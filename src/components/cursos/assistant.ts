@@ -1,5 +1,21 @@
-// Conexión del asistente. Hoy no hay IA: responde con un mensaje fijo. Cuando se integre un modelo,
-// esta función es el único punto que hay que cambiar; la mascota ya espera la respuesta de forma asíncrona.
 export async function replyTo(message: string): Promise<string> {
-  return `Todavía no tengo IA conectada, así que no puedo responder a «${message}». Mientras tanto, puedes empezar por uno de los cursos de abajo.`;
+  const response = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message }),
+  });
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("El servidor devolvi\u00f3 una respuesta inv\u00e1lida.");
+  }
+  if (!payload || typeof payload !== "object") throw new Error("Chip devolvi\u00f3 una respuesta inv\u00e1lida.");
+  if (!response.ok) {
+    throw new Error("error" in payload && typeof payload.error === "string" ? payload.error : "Chip no pudo responder.");
+  }
+  if (!("reply" in payload) || typeof payload.reply !== "string" || !payload.reply.trim()) {
+    throw new Error("Chip devolvi\u00f3 una respuesta vac\u00eda.");
+  }
+  return payload.reply.trim();
 }

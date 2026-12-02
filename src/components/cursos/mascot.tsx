@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { Course } from "@/content";
 import { replyTo } from "./assistant";
+import type { CircuitDraft } from "./circuit-draft";
 
 interface Message {
   from: "bot" | "user";
@@ -17,11 +18,65 @@ interface SuggestedProject {
 }
 
 interface SuggestedProjectsCache {
-  componentsKey: string;
+  circuitKey: string;
   projects: SuggestedProject[];
 }
 
-const GREETING = "¡Hola! Soy Chip, tu asistente de cursos. Pronto podré responder tus dudas con IA. Por ahora, elige un curso o escribe tu pregunta.";
+type TerminalRef = { componentId: string; terminalId: string };
+type CircuitConnection = { from: TerminalRef; to: TerminalRef };
+
+export interface ProjectCircuit {
+  components: {
+    id: string;
+    name: string;
+    pins: { id: string; name?: string }[];
+    value?: string;
+    on?: boolean;
+    position?: number;
+    polarity?: string;
+    detectedFromPhoto?: boolean;
+  }[];
+  connections: CircuitConnection[];
+  approximateImport?: boolean;
+  simulation: {
+    success: boolean;
+    observations: string[];
+    readings: { componentId: string; voltage: number; current: number }[];
+  } | null;
+}
+
+const GREETING = "\u00a1Hola! Soy Chip, tu tutor de electr\u00f3nica. Preg\u00fantame tus dudas o elige un curso para empezar.";
+
+function isCircuitAuthoringRequest(text: string) {
+  return /\b(?:arma\w*|constru\w*|monta\w*|conect\w*|agrega\w*|añad\w*|pon\w*|prend\w*|enciend\w*|haz\w*|crea\w*)\b/i.test(text)
+    && /\b(circuitos?|componentes?|partes|leds?|luces?|motores?|buzzer|resistencias?|resistores?|resistor|diodos?|capacitor(?:es)?|inductores?|potenci[oó]metros?|sensores?|protoboard|baterías?|fuentes?|botones?|interruptores?|switch(?:es)?|arduino|esp32|dc)\b/i.test(text);
+}
+
+function isCircuitDraftResponse(value: unknown): value is { draft: CircuitDraft; explanation: string } {
+  return !!value && typeof value === "object"
+    && "draft" in value && !!value.draft && typeof value.draft === "object"
+    && "components" in value.draft && Array.isArray(value.draft.components)
+    && "connections" in value.draft && Array.isArray(value.draft.connections)
+    && "explanation" in value && typeof value.explanation === "string";
+}
+
+function describeDraft(draft: CircuitDraft) {
+  const names: Record<string, string> = {
+    battery: "batería", resistor: "resistencia", led: "LED", diode: "diodo", capacitor: "capacitor",
+    inductor: "inductor", switch: "interruptor", "push-button": "botón", potentiometer: "potenciómetro",
+    ldr: "fotorresistencia", ultrasonic: "sensor ultrasónico", "dc-motor": "motor DC",
+    "active-buzzer": "buzzer", transistor: "transistor", microchip: "microchip",
+    "arduino-uno-r3": "Arduino Uno", "esp32-devkit-v1": "ESP32",
+  };
+  return draft.components.map((component) => {
+    const unit = component.kind === "battery" || component.kind === "dc-motor" ? " V"
+      : component.kind === "resistor" ? " Ω"
+        : component.kind === "capacitor" ? " µF"
+          : component.kind === "potentiometer" ? " kΩ" : "";
+    const value = component.value === undefined ? "" : ` (${component.value}${unit})`;
+    return `${names[component.kind] ?? component.kind}${value}`;
+  }).join(", ");
+}
 
 function isSuggestedProject(value: unknown): value is SuggestedProject {
   return !!value && typeof value === "object"
@@ -44,13 +99,27 @@ function getApiError(value: unknown) {
 }
 
 // Mascota flotante con chat. Las respuestas salen de replyTo (ver assistant.ts).
-export function Mascot({ courses, components }: { courses: Course[]; components?: string[] }) {
+export function Mascot({
+  courses,
+  circuit,
+  components,
+  connections = [],
+  onApplyCircuitDraft,
+}: {
+  courses: Course[];
+  circuit?: ProjectCircuit;
+  components?: string[];
+  connections?: CircuitConnection[];
+  onApplyCircuitDraft?: (draft: CircuitDraft) => { ok: boolean; message?: string };
+}) {
+  const availableComponents = circuit ? circuit.components.map((component) => component.name) : components;
+  const availableConnections = circuit?.connections ?? connections;
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([{
     from: "bot",
-    text: components === undefined
+    text: circuit === undefined && components === undefined
       ? GREETING
-      : "¡Hola! Soy Chip. Puedo identificar proyectos y sus errores probables usando los componentes de tu área de trabajo.",
+      : "¡Hola! Soy Chip. Puedo ayudarte a armar un circuito y revisar los componentes de tu área de trabajo.",
   }]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -68,16 +137,51 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
     setDraft("");
     setMessages((current) => [...current, { from: "user", text }]);
     setThinking(true);
-    const reply = await replyTo(text);
-    setMessages((current) => [...current, { from: "bot", text: reply }]);
-    setThinking(false);
+    const authoring = isCircuitAuthoringRequest(text);
+    try {
+      if (authoring) {
+        if (!onApplyCircuitDraft) {
+          setMessages((current) => [...current, { from: "bot", text: "Para armarlo, abre el playground del simulador y pídemelo allí." }]);
+          return;
+        }
+        const response = await fetch("/api/circuits/draft", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ request: text, existingCircuit: circuit }),
+        });
+        let payload: unknown;
+        try {
+          payload = await response.json();
+        } catch {
+          throw new Error("El servidor devolvió una respuesta inválida.");
+        }
+        if (!response.ok) throw new Error(getApiError(payload));
+        if (!isCircuitDraftResponse(payload)) throw new Error("Chip devolvió un montaje con formato inválido.");
+        const applied = onApplyCircuitDraft(payload.draft);
+        const reply = applied.ok
+          ? `${payload.explanation}\n\nAgregué al playground: ${describeDraft(payload.draft)}.`
+          : applied.message ?? "No pude aplicar el montaje. El circuito no cambió.";
+        setMessages((current) => [...current, { from: "bot", text: reply }]);
+      } else {
+        const reply = await replyTo(text);
+        setMessages((current) => [...current, { from: "bot", text: reply }]);
+      }
+    } catch (error) {
+      const detail = error instanceof TypeError
+        ? "No pude contactar con Chip. Comprueba que Ollama esté ejecutándose e inténtalo de nuevo."
+        : error instanceof Error ? error.message : "Ocurrió un error inesperado.";
+      const prefix = authoring ? "No pude armar ese circuito." : "No pude responder ahora.";
+      setMessages((current) => [...current, { from: "bot", text: `${prefix} ${detail}` }]);
+    } finally {
+      setThinking(false);
+    }
   }
 
   async function handleProjectAction(action: "identify" | "errors") {
-    if (thinking || components === undefined) return;
+    if (thinking || (circuit === undefined && components === undefined)) return;
     const actionLabel = action === "identify" ? "Identificar mi proyecto" : "Errores probables";
     setMessages((current) => [...current, { from: "user", text: actionLabel }]);
-    if (!components.length) {
+    if (!availableComponents?.length) {
       setMessages((current) => [...current, {
         from: "bot",
         text: "Agrega al menos un componente electrónico al área de trabajo antes de pedir sugerencias.",
@@ -87,13 +191,22 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
 
     setThinking(true);
     try {
-      const componentsKey = JSON.stringify(components);
-      let projects = suggestedProjects?.componentsKey === componentsKey ? suggestedProjects.projects : null;
+      const requestCircuit = circuit ?? {
+        components: (availableComponents ?? []).map((name) => ({
+          id: name,
+          name,
+          pins: [],
+        })),
+        connections: availableConnections,
+        simulation: null,
+      };
+      const circuitKey = JSON.stringify(requestCircuit);
+      let projects = suggestedProjects?.circuitKey === circuitKey ? suggestedProjects.projects : null;
       if (!projects) {
         const response = await fetch("/api/projects/suggest", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ components }),
+          body: JSON.stringify(requestCircuit),
         });
         let payload: unknown;
         try {
@@ -105,7 +218,7 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
         if (!response.ok) throw new Error(getApiError(payload));
         if (!isProjectsResponse(payload)) throw new Error("El servidor devolvió sugerencias con formato inválido.");
         projects = payload.projects;
-        setSuggestedProjects({ componentsKey, projects });
+        setSuggestedProjects({ circuitKey, projects });
       }
 
       const reply = action === "identify"
@@ -136,8 +249,7 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
       {open && (
         <section className="mascot-panel" aria-label="Asistente Chip">
           <header className="mascot-head">
-            <strong>Chip</strong>
-            <span>{components === undefined ? "Asistente en preparación" : "Asistente de proyectos"}</span>
+            <strong>Chip</strong>            <span>{onApplyCircuitDraft ? "Asistente de circuitos" : circuit === undefined && components === undefined ? "Tutor de electr\u00f3nica" : "Asistente de proyectos"}</span>
           </header>
           <ol ref={logRef} className="mascot-log" aria-live="polite">
             {messages.map((message, index) => (
@@ -153,7 +265,7 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
               </li>
             )}
           </ol>
-          {components === undefined ? (
+          {circuit === undefined && components === undefined ? (
             <div className="mascot-links">
               {courses.map((course) => (
                 <Link className="mascot-link" key={`${course.subjectSlug}/${course.slug}`} href={`/cursos/${course.slug}`}>
@@ -174,8 +286,7 @@ export function Mascot({ courses, components }: { courses: Course[]; components?
           <form className="mascot-form" onSubmit={handleSubmit}>
             <input
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="Pregunta sobre tus cursos…"
+              onChange={(event) => setDraft(event.target.value)}              placeholder={onApplyCircuitDraft ? "Pide un circuito o escribe tu pregunta..." : "Pregunta sobre electr\u00f3nica..."}
               aria-label="Escribe tu pregunta"
             />
             <button type="submit" disabled={thinking}>Enviar</button>

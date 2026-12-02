@@ -164,9 +164,9 @@
 }
 
 .course-card:hover {
-  border-color: var(--accent);
+  border-color: #ff7a3d;
   translate: 0 -3px;
-  box-shadow: 0 0 0 1px rgb(31 143 255 / 18%), 0 16px 36px rgb(0 0 0 / 22%), 0 0 30px rgb(31 143 255 / 10%);
+  box-shadow: 0 0 0 1px rgb(255 122 61 / 18%), 0 16px 36px rgb(0 0 0 / 22%), 0 0 30px rgb(255 122 61 / 10%);
 }
 
 .course-card h3 {
@@ -686,18 +686,24 @@
 
 .mascot-panel {
   width: min(340px, calc(100vw - 32px));
-  display: grid;
+  max-height: calc(100vh - 120px);
+  max-height: calc(100dvh - 120px);
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   padding: 14px;
   border: 1px solid var(--line-strong);
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 20px 50px rgb(0 0 0 / 35%);
+  overflow: hidden;
+  overscroll-behavior: contain;
   animation: edu-rise 0.3s ease both;
 }
 
 .mascot-head {
   display: flex;
+  flex: 0 0 auto;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
@@ -714,11 +720,16 @@
 
 .mascot-log {
   display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: 8px;
   max-height: 240px;
   margin: 0;
   padding: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
   list-style: none;
 }
 
@@ -728,6 +739,7 @@
   border-radius: 12px;
   font-size: var(--text-sm);
   line-height: 1.5;
+  white-space: pre-line;
   animation: edu-rise 0.35s ease both;
 }
 
@@ -766,23 +778,42 @@
   50% { opacity: 0.25; transform: translateY(-3px); }
 }
 
-.mascot-links {
+.mascot-links,
+.mascot-actions {
   display: flex;
+  flex: 0 1 auto;
   flex-wrap: wrap;
+  min-height: 0;
+  max-height: 160px;
   gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
 }
 
-.mascot-links a {
+.mascot-actions {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.mascot-link {
+  display: block;
+  width: fit-content;
   padding: 4px 9px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
+  background: transparent;
   color: var(--accent-ink);
+  font: inherit;
   font-size: var(--text-xs);
+  cursor: pointer;
   text-decoration: none;
 }
 
 .mascot-form {
   display: flex;
+  flex: 0 0 auto;
   gap: 8px;
 }
 
@@ -812,7 +843,8 @@
   cursor: pointer;
 }
 
-.mascot-form button:disabled {
+.mascot-form button:disabled,
+.mascot-link:disabled {
   opacity: 0.5;
   cursor: wait;
 }

@@ -3,9 +3,9 @@ import { BenchCircuit, Cursor } from "./bench-circuit";
 import { ScrollStage } from "./scroll-stage";
 
 const STEPS = [
-  { title: "Arrastra", text: "Toma un componente de la bandeja y suéltalo en el área de trabajo o sobre la protoboard." },
-  { title: "Conecta", text: "Haz clic en un terminal y luego en otro para tender un cable entre ellos; cada borne sabe quién es." },
-  { title: "Simula", text: "Pulsa Simular y mira el resultado: el LED enciende, el motor gira y cada readout muestra su medición." },
+  { title: "Arrastra", text: "Toma un componente y suéltalo en la protoboard." },
+  { title: "Conecta", text: "Haz clic en dos terminales para unirlos con un cable." },
+  { title: "Simula", text: "Pulsa Simular y mira el circuito en acción." },
 ];
 
 const READOUTS = [

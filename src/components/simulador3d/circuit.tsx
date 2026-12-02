@@ -3,15 +3,16 @@
 import * as React from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { BOARD, BOARD_T, CY, STANDOFF_H } from "@/components/simulador/layout";
-import { buildBreadboard } from "./breadboard";
+import { BB_HOLES, BB_PITCH, PLAYGROUND_PIN_POSITIONS } from "@/components/breadboard";
+import { BOARD, BOARD_T, CY, STANDOFF_H, TABLE_SCALE } from "@/components/simulador/layout";
+import { BREADBOARD_HEIGHT, buildBreadboard } from "./breadboard";
 import { buildModel, type Built, type ModelSpec, type Mount, type Palette } from "./model";
 import { isDarkTheme, watchTheme } from "./theme";
 
 // The playground canvas is 960 × 560; its centre is the table's origin and its units shrink to board units.
 const CANVAS_W = 960;
 const CANVAS_H = 560;
-const SCALE = 0.75;
+const SCALE = TABLE_SCALE;
 const FLOOR = -BOARD_T - STANDOFF_H;
 const TOP = 45;
 const AZIMUTH = (76 * Math.PI) / 180;
@@ -33,7 +34,9 @@ export interface Placed {
   spec: ModelSpec;
   x: number;
   y: number;
+  rotation: 0 | 1 | 2 | 3;
   glow: boolean;
+  burnt?: boolean;
 }
 
 export interface Jumper {
@@ -42,6 +45,7 @@ export interface Jumper {
   to: TerminalRef;
   live: boolean;
   color?: string;
+  selected?: boolean;
 }
 
 export interface Circuit3DProps {
@@ -51,8 +55,8 @@ export interface Circuit3DProps {
   selectedIds: readonly string[];
   pending: TerminalRef | null;
   onSelect(id: string, extend: boolean): void;
+  onSelectWire(id: string, extend: boolean): void;
   onTerminal(ref: TerminalRef): void;
-  onRemoveWire(id: string): void;
   // hands over a way to turn a screen point into playground canvas units, or null when the view goes
   onLocator?(locate: Locate | null): void;
 }
@@ -72,6 +76,37 @@ interface Slot {
 }
 
 const toTable = (x: number, y: number) => new THREE.Vector3((x - CANVAS_W / 2) * SCALE, 0, (y - CANVAS_H / 2) * SCALE);
+
+// Move the whole part to one nearby hole so its terminals keep their spacing and its leads stay straight.
+function nearestHoleAlignment(part: Placed, boards: Placed[]) {
+  const pins = PLAYGROUND_PIN_POSITIONS[part.spec.type];
+  if (!pins || !boards.length) return undefined;
+  let nearest: { x: number; y: number; dx: number; dy: number; distance: number } | null = null;
+  for (const [dx, dy] of pins) {
+    const [rotatedX, rotatedY] = rotateCanvasOffset(dx, dy, part.rotation);
+    for (const board of boards) for (const hole of BB_HOLES) {
+      const [holeXOffset, holeYOffset] = rotateCanvasOffset(hole.x, hole.y, board.rotation);
+      const x = board.x + holeXOffset;
+      const y = board.y + holeYOffset;
+      const distance = Math.hypot(part.x + rotatedX - x, part.y + rotatedY - y);
+      if (!nearest || distance < nearest.distance) nearest = { x, y, dx: rotatedX, dy: rotatedY, distance };
+    }
+  }
+  if (!nearest || nearest.distance > BB_PITCH) return undefined;
+  return {
+    offset: [nearest.x - part.x - nearest.dx, nearest.y - part.y - nearest.dy] as [number, number],
+    pinTargets: pins,
+  };
+}
+
+function rotateCanvasOffset(x: number, y: number, rotation: number): [number, number] {
+  switch (rotation % 4) {
+    case 1: return [-y, x];
+    case 2: return [-x, -y];
+    case 3: return [y, -x];
+    default: return [x, y];
+  }
+}
 
 function roundedRect(w: number, d: number, r: number) {
   const shape = new THREE.Shape();
@@ -179,17 +214,21 @@ class Table {
   update({ parts, wires, mount, selectedIds, pending }: Circuit3DProps) {
     this.restore();
     const seen = new Set<string>();
+    const boards = parts.filter((part) => part.spec.type === "breadboard");
     for (const part of parts) {
       const id = part.spec.id;
       seen.add(id);
-      const key = JSON.stringify([mount, part.spec.type, part.spec.terminals.map((terminal) => terminal.id), part.spec.properties]);
+      const alignment = nearestHoleAlignment(part, boards);
+      const pinTargets = alignment?.pinTargets;
+      const key = JSON.stringify([mount, part.spec.type, part.spec.terminals.map((terminal) => terminal.id), part.spec.properties, Boolean(part.burnt), pinTargets]);
       let slot = this.slots.get(id);
       if (slot && slot.key !== key) {
         this.drop(id);
         slot = undefined;
       }
-      slot ??= this.place(part.spec, mount, key);
-      slot.group.position.copy(toTable(part.x, part.y)).setY(slot.lift);
+      slot ??= this.place(part.spec, mount, key, Boolean(part.burnt), pinTargets);
+      slot.group.rotation.y = -part.rotation * Math.PI / 2;
+      slot.group.position.copy(toTable(part.x + (alignment?.offset[0] ?? 0), part.y + (alignment?.offset[1] ?? 0))).setY(slot.lift);
       slot.mark.visible = selectedIds.includes(id);
       for (const material of slot.epoxy) material.emissiveIntensity = part.glow ? 2.6 : 0.35;
       // Dimmed, never hidden: toggling a light's visibility would recompile every material.
@@ -197,9 +236,13 @@ class Table {
     }
     for (const id of [...this.slots.keys()]) if (!seen.has(id)) this.drop(id);
     const wireKey = JSON.stringify(wires.map(wire => [
-      wire.id, wire.from, wire.to, wire.live,
+      wire.id, wire.from, wire.to, wire.live, wire.selected,
       this.slots.get(wire.from.componentId)?.group.position.toArray(),
+      this.slots.get(wire.from.componentId)?.group.rotation.y,
       this.slots.get(wire.to.componentId)?.group.position.toArray(),
+      this.slots.get(wire.to.componentId)?.group.rotation.y,
+      this.slots.get(wire.from.componentId)?.built.ends.get(wire.from.terminalId)?.toArray(),
+      this.slots.get(wire.to.componentId)?.built.ends.get(wire.to.terminalId)?.toArray(),
     ]));
     if (wireKey !== this.wireKey) {
       this.wireKey = wireKey;
@@ -216,9 +259,9 @@ class Table {
     this.invalidate();
   }
 
-  private place(spec: ModelSpec, mount: Mount, key: string): Slot {
+  private place(spec: ModelSpec, mount: Mount, key: string, burnt = false, pinTargets?: Array<[number, number]>): Slot {
     // The protoboard is what the parts get wired through, the same however they are mounted.
-    const built = spec.type === "breadboard" ? buildBreadboard(this.palette, SCALE) : buildModel(spec, this.palette, mount);
+    const built = spec.type === "breadboard" ? buildBreadboard(this.palette, SCALE) : buildModel(spec, this.palette, mount, burnt ? { burnt: true } : {}, pinTargets);
     // Each model brings its own shadow catcher; the table has one for all of them.
     for (const child of built.root.children) if (child.userData.ground) child.visible = false;
     const group = new THREE.Group();
@@ -246,7 +289,8 @@ class Table {
     }
 
     this.scene.add(group);
-    const slot = { key, group, built, lift: FLOOR - min.z, mark, epoxy, light };
+    const seated = Boolean(pinTargets);
+    const slot = { key, group, built, lift: FLOOR + (seated ? BREADBOARD_HEIGHT : 0) - min.z, mark, epoxy, light };
     this.slots.set(spec.id, slot);
     return slot;
   }
@@ -268,9 +312,11 @@ class Table {
     const end = slot?.built.ends.get(terminalId);
     if (!slot || !end) return null;
     const exit = slot.built.exit;
+    const rotation = slot.group.rotation.y;
+    const axis = new THREE.Vector3(0, 1, 0);
     return {
-      at: new THREE.Vector3(end.x, end.z, end.y).add(slot.group.position),
-      out: exit ? new THREE.Vector3(exit.x, exit.z, exit.y) : new THREE.Vector3(0, 4, 7),
+      at: new THREE.Vector3(end.x, end.z, end.y).applyAxisAngle(axis, rotation).add(slot.group.position),
+      out: (exit ? new THREE.Vector3(exit.x, exit.z, exit.y) : new THREE.Vector3(0, 4, 7)).applyAxisAngle(axis, rotation),
       upright: Boolean(exit),
     };
   }
@@ -295,9 +341,9 @@ class Table {
       path.add(new THREE.LineCurve3(a, a1));
       path.add(new THREE.CubicBezierCurve3(a1, a1.clone().add(lift), b1.clone().add(lift), b1));
       path.add(new THREE.LineCurve3(b1, b));
-      const colour = wire.color ?? WIRE_COLOURS[(Number(wire.id.replace(/\D/g, "")) || 0) % WIRE_COLOURS.length];
-      const material = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.5, emissive: colour, emissiveIntensity: wire.live ? 0.55 : 0 });
-      const mesh = new THREE.Mesh(new THREE.TubeGeometry(path, 32, 1.05, 6, false), material);
+      const colour = wire.selected ? PALETTE_ACCENT : wire.color ?? WIRE_COLOURS[(Number(wire.id.replace(/\D/g, "")) || 0) % WIRE_COLOURS.length];
+      const material = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.5, emissive: colour, emissiveIntensity: wire.selected ? 0.7 : wire.live ? 0.55 : 0 });
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(path, 32, wire.selected ? 1.8 : 1.05, 6, false), material);
       mesh.castShadow = true;
       mesh.userData.wire = wire.id;
       this.wires.add(mesh);
@@ -409,7 +455,7 @@ class Table {
     const hit = this.pick(event);
     if (!hit) return;
     const props = this.props();
-    if ("wire" in hit) props.onRemoveWire(hit.wire);
+    if ("wire" in hit) props.onSelectWire(hit.wire, event.shiftKey);
     else if (hit.terminal) props.onTerminal({ componentId: hit.part, terminalId: hit.terminal });
     else props.onSelect(hit.part, event.shiftKey);
   };

@@ -6,7 +6,7 @@ import { Caption, figureNumber } from "./caption";
 import { Specimen } from "./specimen";
 
 // A microcontroller board on the mounting board: its PCB, header blocks, chips and pins, each pin a terminal.
-export function BoardFigure({ design, index }: { design: BoardDesign; index: number }) {
+export function BoardFigure({ design, index, linkToFicha }: { design: BoardDesign; index: number; linkToFicha?: boolean }) {
   const spec = specOfBoard(design);
   const idle = `${spec.terminals.length} terminales`;
 
@@ -34,7 +34,7 @@ export function BoardFigure({ design, index }: { design: BoardDesign; index: num
   }
 
   return (
-    <Plate fig={figureNumber(index, spec)} title={design.title} hint="Pasa sobre un pin" readout={idle} caption={<Caption spec={spec} />}>
+    <Plate fig={figureNumber(index, spec)} title={design.title} hint="Pasa sobre un pin" readout={idle} caption={<Caption spec={spec} linkToFicha={linkToFicha} />}>
       <Specimen key="stage" label={`${design.title}: placa con sus ${spec.terminals.length} pines`} idle={idle} terminals={spec.terminals}>
         <svg className="iso-svg" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`${design.title} sobre la placa de montaje`} focusable="false">
           {art.nodes}

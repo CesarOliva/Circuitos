@@ -4,12 +4,11 @@ import { useLayoutEffect } from "react";
 
 function readCookieTheme() {
   const match = document.cookie.match(/(?:^|; )theme=([^;]*)/);
-  return match ? decodeURIComponent(match[1]) : null;
+  const theme = match?.[1];
+  return theme === "light" || theme === "dark" ? theme : null;
 }
 
 export function ThemeToggle() {
-  // En desarrollo, Strict Mode remonta y limpia el atributo que puso el script inline; esto lo repone.
-  // En producción no cambia nada.
   useLayoutEffect(() => {
     const theme = readCookieTheme();
     if (theme) document.documentElement.setAttribute("data-theme", theme);

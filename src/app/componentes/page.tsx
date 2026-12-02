@@ -6,7 +6,6 @@ import { CATALOG } from "@/components/simulador/catalog";
 import { BOARD_LIST } from "@/components/simulador/boards";
 import { BoardFigure } from "@/components/simulador/board-figure";
 import { ComponentFigure } from "@/components/simulador/figure";
-import { ConFicha } from "@/components/simulador/fichas/con-ficha";
 
 export const metadata: Metadata = {
   title: "Componentes del simulador",
@@ -20,22 +19,17 @@ export default function ComponentesPage() {
         <nav className="sim-nav" aria-label="Vistas">
           <span aria-current="page">Componentes 2D</span>
           <Link href="/componentes/3d">Componentes 3D</Link>
-          <Link href="/componentes/fallos">Componentes en fallo</Link>
-          <Link href="/fichas">Fichas</Link>
+          {/* <Link href="/componentes/fallos">Componentes en fallo</Link> */}
         </nav>
         <h1>Componentes del simulador</h1>
-        <p>Pasa sobre un terminal para identificarlo. Debajo de cada componente encontrarás el enlace a su ficha técnica.</p>
+        <p>Pasa sobre un terminal para identificarlo. Selecciona un componente para abrir su ficha técnica.</p>
       </header>
       <section className="sim-grid">
         {CATALOG.map((entry, index) => (
-          <ConFicha key={entry.component.id} slug={entry.component.type}>
-            <ComponentFigure entry={entry} index={index} />
-          </ConFicha>
+          <ComponentFigure key={entry.component.id} entry={entry} index={index} linkToFicha />
         ))}
         {BOARD_LIST.map((design, index) => (
-          <ConFicha key={design.id} slug={design.id}>
-            <BoardFigure design={design} index={CATALOG.length + index} />
-          </ConFicha>
+          <BoardFigure key={design.id} design={design} index={CATALOG.length + index} linkToFicha />
         ))}
       </section>
     </main>

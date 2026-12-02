@@ -28,7 +28,7 @@ export function SiteHeader() {
         </Link>
         <nav className="site-nav" aria-label="Secciones del sitio">
           {LINKS.map(({ href, label }) => {
-            const active = href === "/componentes" ? pathname.startsWith(href) || pathname.startsWith("/fichas") : href === "/cursos" ? pathname.startsWith(href) : pathname === href;
+            const active = href === "/componentes" ? pathname.startsWith(href) : href === "/cursos" ? pathname.startsWith(href) : pathname === href;
             return (
               <Link key={href} href={href} aria-current={active ? "page" : undefined}>
                 {label}
@@ -36,6 +36,7 @@ export function SiteHeader() {
             );
           })}
         </nav>
+        <ThemeToggle />
         <Link
           className="site-login"
           href="/iniciar-sesion"
@@ -43,7 +44,6 @@ export function SiteHeader() {
         >
           Iniciar sesión
         </Link>
-        <ThemeToggle />
       </div>
     </header>
   );

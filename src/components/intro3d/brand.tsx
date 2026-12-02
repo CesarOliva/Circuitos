@@ -9,32 +9,89 @@ export const BRAND_NAME = "Xirkuitree";
 /** Parte del nombre que va en color de acento. */
 const ACCENT_FROM = 6; // "Xirkui" + "tree"
 
+const INK = "#EAF2F1";
+const ACCENT = "#00D2A5";
+const LED_LEGS = "M-7 0V-17M7 0V-17";
+const LED_FLANGE = "M-20 -17H20V-24H-20Z";
+const LED_BODY = "M-15 -24V-42A15 15 0 0 1 15 -42V-24Z";
+
 /**
- * Isotipo de Xirkuitree: árbol de pistas. Dos pistas bajan desde los terminales superiores, se
- * cruzan y forman el tronco hueco; de él sale la rama del terminal turquesa (el nodo activo).
- * Versión para fondo oscuro: pistas claras y terminal activo en turquesa eléctrico.
+ * LED de 5 mm visto de perfil: patas, pestaña de la base y cuerpo con domo, apuntando hacia
+ * arriba con las patas en (0, 0). `x`, `y` y `angle` lo colocan al final de una pista.
+ * Apagado se dibuja en contorno; encendido, relleno y con resplandor.
+ */
+function Led({ x, y, angle, lit }: { x: number; y: number; angle: number; lit?: boolean }) {
+  const color = lit ? ACCENT : INK;
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${angle}) scale(1.3)`}>
+      <g data-node>
+        <path d={LED_LEGS} stroke={INK} strokeWidth="6" strokeLinecap="round" />
+        {lit ? (
+          <g data-glow>
+            {/* halo amplio y suave */}
+            <circle cx="0" cy="-38" r="34" fill={ACCENT} opacity="0.45" filter="url(#x3d-led-halo)" />
+            {/* resplandor cercano */}
+            <path
+              d={LED_BODY}
+              fill={ACCENT}
+              filter="url(#x3d-led-glow)"
+              transform="translate(0 -36) scale(1.7) translate(0 36)"
+            />
+          </g>
+        ) : null}
+        <g
+          fill={lit ? color : "none"}
+          stroke={color}
+          strokeWidth={lit ? 0 : 6}
+          strokeLinejoin="round"
+        >
+          <path d={LED_FLANGE} />
+          <path d={LED_BODY} />
+        </g>
+        {/* núcleo de luz dentro del domo: el punto más brillante del LED */}
+        {lit ? <ellipse data-glow cx="0" cy="-40" rx="8" ry="10" fill="#E6FFF8" filter="url(#x3d-led-core)" /> : null}
+      </g>
+    </g>
+  );
+}
+
+/**
+ * Isotipo de Xirkuitree: árbol de pistas. Dos pistas bajan desde los LEDs superiores, se cruzan y
+ * forman el tronco hueco; de él sale la rama del LED turquesa, el único encendido (el nodo activo).
+ * Versión para fondo oscuro: pistas y LEDs claros, LED activo en turquesa eléctrico.
  */
 export function BrandMark({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="30 40 326 314" fill="none" aria-hidden="true">
-      <g stroke="#EAF2F1" strokeWidth="23" strokeLinecap="round" strokeLinejoin="round">
-        {/* rama izquierda: terminal izquierdo → tronco */}
+    <svg className={className} viewBox="8 20 374 340" fill="none" aria-hidden="true">
+      <defs>
+        <filter id="x3d-led-glow" x="-150%" y="-150%" width="400%" height="400%">
+          <feGaussianBlur stdDeviation="10" />
+        </filter>
+        <filter id="x3d-led-halo" x="-200%" y="-200%" width="500%" height="500%">
+          <feGaussianBlur stdDeviation="22" />
+        </filter>
+        <filter id="x3d-led-core" x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur stdDeviation="3" />
+        </filter>
+      </defs>
+      {/* Extremos planos: las pistas terminan justo donde empiezan las patas de cada LED */}
+      <g stroke={INK} strokeWidth="23" strokeLinecap="butt" strokeLinejoin="round">
+        {/* rama izquierda: LED izquierdo → tronco */}
         <path data-draw d="M87.5 178H137" pathLength={1} />
-        {/* terminal superior → baja, cruza y llega a la rama del terminal activo */}
+        {/* LED superior → baja, cruza y llega a la rama del LED activo */}
         <path data-draw d="M170.6 91.4L137 125V180L221 264" pathLength={1} />
-        {/* terminal derecho → cruza, tronco hueco y sube al terminal activo */}
+        {/* LED derecho → cruza, tronco hueco y sube al LED activo */}
         <path
           data-draw
           d="M305.6 122.4L275 153H240L145 248V340H200V285L245 240H277.5"
           pathLength={1}
         />
       </g>
-      <g stroke="#EAF2F1" strokeWidth="17">
-        <circle data-node cx="190" cy="72" r="20" />
-        <circle data-node cx="325" cy="103" r="20" />
-        <circle data-node cx="60" cy="178" r="20" />
-      </g>
-      <circle data-node cx="305" cy="240" r="20" stroke="#00D2A5" strokeWidth="17" />
+      {/* LEDs al final de cada rama, en la dirección de su pista */}
+      <Led x={170.6} y={91.4} angle={45} />
+      <Led x={305.6} y={122.4} angle={45} />
+      <Led x={87.5} y={178} angle={-90} />
+      <Led x={277.5} y={240} angle={90} lit />
     </svg>
   );
 }

@@ -8,7 +8,7 @@ import { buildIntroTimeline, INTRO_MS, INTRO_SECONDS } from "./timeline";
 import "./intro-3d.css";
 
 /*
-  Intro de Xirkuitree: el logotipo (isotipo + nombre) aparece sobre el fondo oscuro, 3000 ms exactos y luego un
+  Intro de Xirkuitree: el logotipo (isotipo + nombre) aparece sobre el fondo oscuro, 2000 ms exactos y luego un
   desvanecido de salida.
 
   Este módulo toca `window` al iniciar: impórtalo con next/dynamic y { ssr: false }
@@ -22,14 +22,14 @@ type Phase = "playing" | "leaving";
 type Props = {
   /** Se llama una sola vez, cuando la intro terminó (o se saltó) y ya se desvaneció. */
   onDone?: () => void;
-  /** Duración del desvanecido final (ms), después de los 3000 ms de la intro. */
+  /** Duración del desvanecido final (ms), después de los 2000 ms de la intro. */
   exitMs?: number;
 };
 
 const STILL_HOLD_MS = 1100;
 
 /**
- * `?cuadro=0.5` congela la intro en ese segundo (0–3): sirve para revisar un instante o sacar una
+ * `?cuadro=0.5` congela la intro en ese segundo (0–2): sirve para revisar un instante o sacar una
  * imagen fija para diapositivas. Sin el parámetro, la intro corre normal.
  */
 function readFreeze(): number | null {
@@ -86,6 +86,8 @@ export default function Intro3D({ onDone, exitMs = 280 }: Props) {
       brand: el.querySelector<HTMLElement>(".x3d-brand")!,
       markPaths: Array.from(el.querySelectorAll("[data-draw]")),
       markNodes: Array.from(el.querySelectorAll("[data-node]")),
+      glow: Array.from(el.querySelectorAll("[data-glow]")),
+      name: el.querySelector<HTMLElement>(".x3d-name"),
       letters: Array.from(el.querySelectorAll<HTMLElement>("[data-letter]")),
     });
     tl.time(0);
@@ -110,7 +112,7 @@ export default function Intro3D({ onDone, exitMs = 280 }: Props) {
       if (!finished.current) frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
-    // Respaldo: si los cuadros se atrasan (pestaña en segundo plano), la intro termina igual a los 3000 ms.
+    // Respaldo: si los cuadros se atrasan (pestaña en segundo plano), la intro termina igual a los 2000 ms.
     const deadline = freezeAt === null ? setTimeout(sync, INTRO_MS + 20) : undefined;
     return () => {
       cancelAnimationFrame(frame);

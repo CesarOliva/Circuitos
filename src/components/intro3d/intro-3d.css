@@ -20,17 +20,6 @@
   pointer-events: none;
 }
 
-.x3d-canvas {
-  position: absolute;
-  inset: 0;
-}
-
-.x3d-canvas canvas {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
-}
-
 /* Marca */
 .x3d-brand {
   position: relative;
@@ -42,18 +31,6 @@
   opacity: 0;
   pointer-events: none;
   will-change: transform, opacity;
-}
-
-.x3d-mark {
-  width: clamp(64px, 11vmin, 112px);
-  height: auto;
-  overflow: visible;
-  filter: drop-shadow(0 0 14px rgb(31 143 255 / 55%)) drop-shadow(0 0 2px rgb(159 208 255 / 80%));
-}
-
-.x3d-mark [data-draw] {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
 }
 
 .x3d-wordmark {
@@ -82,11 +59,10 @@
   will-change: transform, opacity, filter;
 }
 
+/* "tree" en turquesa eléctrico */
 .x3d-name .is-accent {
-  background: linear-gradient(180deg, #cfeaff 0%, #5cb8ff 45%, #1f8fff 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #00d2a5;
+  text-shadow: 0 0 18px rgb(0 210 165 / 45%);
 }
 
 /* Saltar */

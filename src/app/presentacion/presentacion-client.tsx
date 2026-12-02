@@ -4,7 +4,7 @@ import { useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
-// La intro usa WebGL y lee la ventana al iniciar: sólo en el cliente, en su propio bundle.
+// La intro lee la ventana al iniciar: sólo en el cliente, en su propio bundle.
 const Intro3D = dynamic(() => import("@/components/intro3d/intro-3d"), { ssr: false });
 
 const NEXT_ROUTE = "/";

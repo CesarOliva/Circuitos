@@ -30,6 +30,7 @@ import type { Course } from "@/content";
 import { BB_COLUMNS, BB_H, BB_HOLE, BB_HOLES, BB_LABEL_X, BB_LETTERS, BB_NUMBER_Y, BB_PITCH, BB_RAIL_LINES, BB_W, PLAYGROUND_PIN_POSITIONS, bbX, bbY, holeName, stripBox } from "./breadboard";
 import { PartPicture } from "./part-picture";
 import { Mascot, type ProjectCircuit } from "./cursos/mascot";
+import { validateCircuitDraft, type CircuitDraft } from "./cursos/circuit-draft";
 import { BOARDS, specOfBoard, terminalPins, type BoardDesign } from "./simulador/boards";
 import "./playground.css";
 import "./photo-import.css";
@@ -757,6 +758,63 @@ export default function Playground({ courses }: { courses: Course[] }) {
     setMessage(kind === "breadboard" ? "Protoboard añadida. Por dentro, cada columna une sus agujeros a–e y f–j, y cada riel va de punta a punta." : isBoard(kind) ? `${spec.name} añadida. Cablea sus pines; el circuito no la resuelve.` : `${spec.name} añadido. Conecta sus terminales.`);
   }
 
+  function applyCircuitDraft(value: CircuitDraft): { ok: boolean; message?: string } {
+    const validation = validateCircuitDraft(value);
+    if (!validation.ok) return { ok: false, message: validation.error };
+
+    setEditor(current => {
+      const currentWidth = current.layout.width ?? 960;
+      const occupied = current.layout.parts.length > 0;
+      const kinds = validation.draft.components.map(component => component.kind as Kind);
+      const widths = kinds.map(kind => partHalfSize(kind)[0]);
+      const rowWidth = widths.reduce((sum, width) => sum + width * 2, 0) + Math.max(0, widths.length - 1) * 42;
+      const rowStart = occupied ? currentWidth + 48 : Math.max(48, (currentWidth - rowWidth) / 2);
+      const nextWidth = Math.max(currentWidth, rowStart + rowWidth + 48);
+      const nextParts = [...current.layout.parts];
+      const ids = new Map<string, string>();
+      let cursorX = rowStart;
+
+      for (let index = 0; index < validation.draft.components.length; index++) {
+        const component = validation.draft.components[index];
+        const kind = component.kind as Kind;
+        const halfWidth = widths[index];
+        const y = index % 2 === 0 ? 240 : 320;
+        const part = makePart(nextParts, kind, cursorX + halfWidth, y, nextWidth);
+        nextParts.push({
+          ...part,
+          ...(component.value === undefined ? {} : { value: component.value }),
+          ...(component.on === undefined ? {} : { on: component.on }),
+          ...(component.position === undefined ? {} : { position: component.position }),
+          ...(component.polarity === undefined ? {} : { polarity: component.polarity }),
+        });
+        ids.set(component.id, part.id);
+        cursorX += halfWidth * 2 + 42;
+      }
+
+      const nextWires = [...current.layout.wires];
+      for (const connection of validation.draft.connections) {
+        const fromId = ids.get(connection.from.componentId);
+        const toId = ids.get(connection.to.componentId);
+        if (!fromId || !toId) return current;
+        nextWires.push({
+          id: nextWireId(nextWires),
+          from: { componentId: fromId, terminalId: connection.from.terminalId },
+          to: { componentId: toId, terminalId: connection.to.terminalId },
+        });
+      }
+
+      const nextLayout = { ...current.layout, parts: nextParts, wires: nextWires, width: nextWidth };
+      const addedIds = nextParts.slice(current.layout.parts.length).map(part => part.id);
+      return { ...recordEdit(current, nextLayout), selectedIds: addedIds };
+    });
+    setSelectedWireIds([]);
+    setPendingTerminal(null);
+    setResult(null);
+    setView("2d");
+    setMessage("Circuito agregado desde Chip. Puedes editarlo, simularlo o deshacer el montaje completo.");
+    return { ok: true };
+  }
+
   function loadExample(index: number, step = -1) {
     const example = examples[index];
     const shownCount = step < 0 ? example.kinds.length : Math.min(example.kinds.length, step);
@@ -1450,7 +1508,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
 
       <section className="workspace" aria-label="Constructor de circuitos" onKeyDown={handleShortcut}>
         <div className="work-topbar">
-          <div className="work-title"><span className="live-dot" /> Área de trabajo <span className="part-count">{parts.length} {parts.length === 1 ? "componente" : "componentes"}</span></div>
+          <div className="work-title"><span className="live-dot" /> Área de trabajo</div>
           <div className="work-controls">
             <input ref={photoInput} type="file" accept=".jpg,.jpeg,.png,.bmp,.webp" hidden onChange={event => {
               const file = event.currentTarget.files?.[0];
@@ -1460,10 +1518,10 @@ export default function Playground({ courses }: { courses: Course[] }) {
             <button type="button" className="import-photo-button" disabled={importing} onClick={() => photoInput.current?.click()}>
               {importing ? "Analizando…" : "Importar foto"}
             </button>
-            <button type="button" className="photo-toggle" aria-pressed={showPhoto} disabled={!photo} onClick={() => setShowPhoto(value => !value)}
+            {/* <button type="button" className="photo-toggle" aria-pressed={showPhoto} disabled={!photo} onClick={() => setShowPhoto(value => !value)}
               title="Alterna entre el plano y la foto con la segmentación de SAM 3">
               Ver foto segmentada
-            </button>
+            </button> */}
             <button type="button" className="remove-button" disabled={!selectedIds.length && !selectedWireIds.length} onClick={() => {
               removeSelected();
               canvasRef.current?.focus();
@@ -1608,7 +1666,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
       {ghost && <div className={`drag-ghost${ghost.over ? " ghost-over" : ""}`} style={{ left: ghost.x, top: ghost.y }} aria-hidden="true"><PartPicture kind={ghost.kind} /></div>}
       {exampleGhost && <div className={`example-drag-ghost${exampleGhost.over ? " ghost-over" : ""}`} style={{ left: exampleGhost.x, top: exampleGhost.y }} aria-hidden="true">{examples[exampleGhost.index].name}</div>}
     </main>
-    <Mascot courses={courses} circuit={assistantCircuit} />
+    <Mascot courses={courses} circuit={assistantCircuit} onApplyCircuitDraft={applyCircuitDraft} />
     </>
   );
 }

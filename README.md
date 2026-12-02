@@ -26,6 +26,14 @@ ollama pull llama3.1:8b
 
 Chip usa `llama3.1:8b` por defecto y puede tardar varios minutos en equipos con CPU. Para elegir otro modelo, define `OLLAMA_MODEL` en `.env.local` en la raíz del proyecto (por ejemplo, `OLLAMA_MODEL=llama3.2:1b`) y reinicia el servidor de Next.js.
 
+## Preguntas generales a Chip
+
+Las preguntas generales usan Ollama local con `llama3.2:1b` por defecto. Descárgalo con `ollama pull llama3.2:1b`; para usar otro modelo, define `OLLAMA_CHAT_MODEL` en `.env.local`.
+
+## Armar circuitos con Chip
+
+En `/simulador`, escribe qué componentes quieres conectar. Chip arma localmente circuitos sencillos en serie, como un LED con switch o dos resistencias. Para una topología más compleja, te pedirá detalles en lugar de esperar a que Ollama termine.
+
 ## Importar fotos de protoboard
 
 Instala Python 3.12 o posterior. Para preparar la importación de fotos, ejecuta estos comandos desde la raíz del repositorio:

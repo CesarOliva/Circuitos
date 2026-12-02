@@ -42,9 +42,22 @@
   color: var(--anatomy-text);
 }
 
+.ficha-indice a {
+  transition: color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
 .ficha-indice a:hover {
   border-left-color: var(--anatomy-lit);
   color: var(--anatomy-strong);
+}
+
+/* Sección que se está leyendo: queda iluminada (IndiceFicha marca aria-current="location") */
+.ficha-indice a[aria-current="location"] {
+  border-left-color: var(--anatomy-lit);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--anatomy-lit) 14%, transparent), transparent);
+  box-shadow: inset 2px 0 0 var(--anatomy-lit), -4px 0 12px -4px var(--anatomy-lit);
+  color: var(--anatomy-strong);
+  font-weight: 600;
 }
 
 .ficha-contenido {
@@ -630,6 +643,11 @@
     box-shadow: 0 0 0 1px var(--anatomy-lo);
     border-radius: 999px;
     padding: 4px 10px;
+  }
+
+  .ficha-indice a[aria-current="location"] {
+    background: color-mix(in srgb, var(--anatomy-lit) 14%, transparent);
+    box-shadow: 0 0 0 1px var(--anatomy-lit), 0 0 12px -2px var(--anatomy-lit);
   }
 
   .ficha-intro {

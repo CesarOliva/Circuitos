@@ -8,6 +8,7 @@ import { ComponentFigure } from "@/components/simulador/figure";
 import { formatProperty, specOf } from "@/components/simulador/catalog";
 import { FICHAS, LECCIONES, entradaDeFicha, fichaPorSlug } from "@/components/simulador/fichas";
 import { Cuestionario } from "@/components/simulador/fichas/cuestionario";
+import { IndiceFicha } from "@/components/simulador/fichas/indice-ficha";
 import { Validador } from "@/components/simulador/fichas/validador";
 import { BOARD_SPECS, describirLimite, describirRango, formatear, formatearValor, specPorFicha, type BoardSpecId } from "@/data/componentSpecs";
 
@@ -66,13 +67,7 @@ export default async function FichaPage({ params }: PageProps<"/componentes/[com
       </header>
 
       <div className="ficha-cuerpo">
-        <nav className="ficha-indice" aria-label="Secciones de la ficha">
-          {SECCIONES.map(([id, texto]) => (
-            <a key={id} href={`#${id}`}>
-              {texto}
-            </a>
-          ))}
-        </nav>
+        <IndiceFicha secciones={SECCIONES} />
 
         <div className="ficha-contenido">
           <section id="descripcion" className={tarjeta ? "ficha-intro" : undefined}>

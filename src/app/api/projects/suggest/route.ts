@@ -1,3 +1,5 @@
+import { describeMotorLedProject } from "./motor-led-project";
+
 export const runtime = "nodejs";
 
 type Project = {
@@ -100,6 +102,10 @@ export async function POST(request: Request) {
     return Response.json({ error: "El estado de simulación no es válido." }, { status: 400 });
   }
 
+  const approximateImport = "approximateImport" in circuit && circuit.approximateImport === true;
+  const motorLedProject = describeMotorLedProject(components, connections, simulation, approximateImport);
+  if (motorLedProject) return Response.json({ projects: [motorLedProject] });
+
   const model = process.env.OLLAMA_MODEL?.trim() || "llama3.1:8b";
   const timeout = AbortSignal.timeout(180_000);
 
@@ -120,8 +126,10 @@ export async function POST(request: Request) {
           "Si reconoces una función sencilla, inclúyela como proyecto aunque solo haya unas pocas piezas.",
           "Empieza por el proyecto más probable y agrega otros solo si hay evidencia. Justifica cada uno con las piezas y conexiones existentes.",
           "Cada conexión representa continuidad eléctrica entre dos terminales. Usa los IDs de piezas y pines; las lecturas usan voltios y amperios.",
+          "Incluye los componentes relevantes para la función del montaje. Confirma la polaridad y el funcionamiento únicamente cuando los pines o las lecturas los respalden. Si simulation.success es false, identifica el circuito como intento de montaje y prioriza las observaciones de la simulación.",
           "Si faltan cables o el propósito es ambiguo, marca el proyecto como hipótesis. Si no hay ninguna hipótesis razonable, devuelve projects vacío.",
           "En likely_failures indica qué pin, conexión o valor comprobar y por qué. Usa los IDs del circuito y distingue hipótesis de observaciones de la simulación.",
+          "Usa simulation.observations como resultado de la comprobación eléctrica. Si contiene un posible fallo o un límite excedido, conserva esa advertencia y evita declarar operativo el componente afectado.",
           "No inventes cables, valores, lecturas ni estados de firmware. Si simulation es null, expresa el comportamiento como esperado y sugiere simular para confirmarlo.",
           "Si detectedFromPhoto es true, la clasificación es provisional. Los valores del simulador no constituyen una medición de la pieza física.",
           "Si approximateImport es true, el cableado también es provisional. Presenta el proyecto como hipótesis del plano y prioriza comprobar los datos dudosos.",
@@ -130,7 +138,7 @@ export async function POST(request: Request) {
         prompt: `Analiza este circuito y devuelve el objeto JSON con tus sugerencias:\n${JSON.stringify({
           components,
           connections,
-          approximateImport: "approximateImport" in circuit ? circuit.approximateImport === true : false,
+          approximateImport,
           simulation,
         })}`,
       }),

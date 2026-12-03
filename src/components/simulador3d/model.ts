@@ -427,7 +427,8 @@ export function buildModel(spec: ModelSpec, palette: Palette, mount: Mount = "bo
   // A loose leg: a lead that ends in a free tip.
   const leg = (index: number, points: V3[], r = 0.4, material = M.steel, bend = 1.4) =>
     term(index, () => {
-      const end = loosePin(index, points[points.length - 1], spec.type === "switch" ? 0 : 1.2);
+      const protrusion = spec.type === "switch" ? 0 : spec.type === "microchip" ? -1.6 : 1.2;
+      const end = loosePin(index, points[points.length - 1], protrusion);
       const path = pinTargets ? [points[0], end] : [...points.slice(0, -1), end];
       lead(path, material, r, bend);
       tip(index, end, false);

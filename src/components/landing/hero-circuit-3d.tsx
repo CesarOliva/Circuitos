@@ -35,6 +35,7 @@ interface DemoPart {
   x: number;
   y: number;
   seated?: boolean;
+  pins?: Array<[number, number]>;
   glow?: string;
 }
 
@@ -49,8 +50,20 @@ const atHole = (col: number, row: string, pin: [number, number]): [number, numbe
   bbY(row) - pin[1],
 ];
 
-// Circuito de demostración del hero: protoboard alimentada por una fuente de 9 V, un interruptor,
-// dos resistencias en ramas paralelas y dos LEDs encendidos.
+const DIP16_TERMINALS = [
+  ...["1", "2", "3", "4", "5", "6", "7", "8"].map((id) => ({ id, text: id })),
+  ...["16", "15", "14", "13", "12", "11", "10", "9"].map((id) => ({ id, text: id })),
+];
+
+// Pines de un DIP-16 montado sobre el canal central (filas e y f, 8 columnas consecutivas desde startCol).
+const dip16Pins = (startCol: number, originX: number, originY: number): Array<[number, number]> => [
+  ...Array.from({ length: 8 }, (_, i): [number, number] => [bbX(startCol + i) - originX, bbY("e") - originY]),
+  ...Array.from({ length: 8 }, (_, i): [number, number] => [bbX(startCol + 7 - i) - originX, bbY("f") - originY]),
+];
+
+// Circuito de demostración del hero: protoboard alimentada por una batería de 9 V con puentes entre rieles,
+// etapa de entrada (pulsador + LDR), chip DIP-16 central con capacitor electrolítico y diodo, y etapa de salida
+// con transistor BJT y tres LEDs encendidos.
 const DEMO_PARTS: DemoPart[] = [
   {
     spec: { type: "breadboard", id: "PB1", className: "Breadboard", terminals: [], properties: {} },
@@ -70,14 +83,14 @@ const DEMO_PARTS: DemoPart[] = [
   },
   {
     spec: {
-      type: "switch",
+      type: "push-button",
       id: "S1",
-      className: "Switch",
+      className: "PushButton",
       terminals: [{ id: "1", text: "1" }, { id: "2", text: "2" }],
-      properties: { closed: true },
+      properties: { pressed: false },
     },
     ...(() => {
-      const [x, y] = atHole(4, "d", PLAYGROUND_PIN_POSITIONS.switch[0]);
+      const [x, y] = atHole(3, "d", PLAYGROUND_PIN_POSITIONS["push-button"][0]);
       return { x, y, seated: true };
     })(),
   },
@@ -87,10 +100,89 @@ const DEMO_PARTS: DemoPart[] = [
       id: "R1",
       className: "Resistor",
       terminals: [{ id: "1", text: "1" }, { id: "2", text: "2" }],
-      properties: { resistance: 330, tolerance: 5 },
+      properties: { resistance: 10000, tolerance: 5 },
     },
     ...(() => {
-      const [x, y] = atHole(9, "d", PLAYGROUND_PIN_POSITIONS.resistor[0]);
+      const [x, y] = atHole(5, "b", PLAYGROUND_PIN_POSITIONS.resistor[0]);
+      return { x, y, seated: true };
+    })(),
+  },
+  {
+    spec: {
+      type: "diode",
+      id: "D1",
+      className: "Diode",
+      terminals: [{ id: "A", text: "A" }, { id: "K", text: "K" }],
+      properties: { forwardVoltage: 0.7 },
+    },
+    ...(() => {
+      const [x, y] = atHole(9, "c", PLAYGROUND_PIN_POSITIONS.diode[0]);
+      return { x, y, seated: true };
+    })(),
+  },
+  {
+    spec: {
+      type: "ldr",
+      id: "LDR1",
+      className: "LDR",
+      terminals: [{ id: "1", text: "1" }, { id: "2", text: "2" }],
+      properties: { illuminance: 300 },
+    },
+    ...(() => {
+      const [x, y] = atHole(3, "f", PLAYGROUND_PIN_POSITIONS.ldr[0]);
+      return { x, y, seated: true };
+    })(),
+  },
+  {
+    spec: {
+      type: "resistor",
+      id: "R2",
+      className: "Resistor",
+      terminals: [{ id: "1", text: "1" }, { id: "2", text: "2" }],
+      properties: { resistance: 4700, tolerance: 5 },
+    },
+    ...(() => {
+      const [x, y] = atHole(4, "i", PLAYGROUND_PIN_POSITIONS.resistor[0]);
+      return { x, y, seated: true };
+    })(),
+  },
+  {
+    spec: {
+      type: "microchip",
+      id: "U1",
+      className: "Microchip",
+      terminals: DIP16_TERMINALS,
+      properties: {},
+    },
+    ...(() => {
+      const x = (bbX(12) + bbX(19)) / 2;
+      const y = 12;
+      return { x, y, seated: true, pins: dip16Pins(12, x, y) };
+    })(),
+  },
+  {
+    spec: {
+      type: "capacitor",
+      id: "C1",
+      className: "Capacitor",
+      terminals: [{ id: "+", text: "+" }, { id: "-", text: "-" }],
+      properties: { capacitance: 0.0001, polarized: true },
+    },
+    ...(() => {
+      const [x, y] = atHole(14, "b", PLAYGROUND_PIN_POSITIONS.capacitor[0]);
+      return { x, y, seated: true };
+    })(),
+  },
+  {
+    spec: {
+      type: "resistor",
+      id: "R3",
+      className: "Resistor",
+      terminals: [{ id: "1", text: "1" }, { id: "2", text: "2" }],
+      properties: { resistance: 220, tolerance: 5 },
+    },
+    ...(() => {
+      const [x, y] = atHole(18, "c", PLAYGROUND_PIN_POSITIONS.resistor[0]);
       return { x, y, seated: true };
     })(),
   },
@@ -103,20 +195,20 @@ const DEMO_PARTS: DemoPart[] = [
       properties: { color: "blue", forwardVoltage: 3.1 },
     },
     ...(() => {
-      const [x, y] = atHole(16, "d", PLAYGROUND_PIN_POSITIONS.led[0]);
-      return { x, y, seated: true, glow: "#38bdf8" };
+      const [x, y] = atHole(21, "b", PLAYGROUND_PIN_POSITIONS.led[0]);
+      return { x, y, seated: true, glow: "#0a84ff" };
     })(),
   },
   {
     spec: {
       type: "resistor",
-      id: "R2",
+      id: "R4",
       className: "Resistor",
       terminals: [{ id: "1", text: "1" }, { id: "2", text: "2" }],
-      properties: { resistance: 470, tolerance: 5 },
+      properties: { resistance: 330, tolerance: 5 },
     },
     ...(() => {
-      const [x, y] = atHole(20, "g", PLAYGROUND_PIN_POSITIONS.resistor[0]);
+      const [x, y] = atHole(24, "d", PLAYGROUND_PIN_POSITIONS.resistor[0]);
       return { x, y, seated: true };
     })(),
   },
@@ -126,25 +218,92 @@ const DEMO_PARTS: DemoPart[] = [
       id: "LED2",
       className: "LED",
       terminals: [{ id: "A", text: "A" }, { id: "K", text: "K" }],
+      properties: { color: "green", forwardVoltage: 2.2 },
+    },
+    ...(() => {
+      const [x, y] = atHole(27, "b", PLAYGROUND_PIN_POSITIONS.led[0]);
+      return { x, y, seated: true, glow: "#10d96b" };
+    })(),
+  },
+  {
+    spec: {
+      type: "resistor",
+      id: "R5",
+      className: "Resistor",
+      terminals: [{ id: "1", text: "1" }, { id: "2", text: "2" }],
+      properties: { resistance: 1000, tolerance: 5 },
+    },
+    ...(() => {
+      const [x, y] = atHole(17, "i", PLAYGROUND_PIN_POSITIONS.resistor[0]);
+      return { x, y, seated: true };
+    })(),
+  },
+  {
+    spec: {
+      type: "transistor-bjt",
+      id: "Q1",
+      className: "TransistorBJT",
+      terminals: [{ id: "B", text: "B" }, { id: "C", text: "C" }, { id: "E", text: "E" }],
+      properties: { polarity: "npn", beta: 100 },
+    },
+    ...(() => {
+      const [x, y] = atHole(20, "g", PLAYGROUND_PIN_POSITIONS["transistor-bjt"][0]);
+      return { x, y, seated: true };
+    })(),
+  },
+  {
+    spec: {
+      type: "resistor",
+      id: "R6",
+      className: "Resistor",
+      terminals: [{ id: "1", text: "1" }, { id: "2", text: "2" }],
+      properties: { resistance: 470, tolerance: 5 },
+    },
+    ...(() => {
+      const [x, y] = atHole(24, "i", PLAYGROUND_PIN_POSITIONS.resistor[0]);
+      return { x, y, seated: true };
+    })(),
+  },
+  {
+    spec: {
+      type: "led",
+      id: "LED3",
+      className: "LED",
+      terminals: [{ id: "A", text: "A" }, { id: "K", text: "K" }],
       properties: { color: "red", forwardVoltage: 2.0 },
     },
     ...(() => {
-      const [x, y] = atHole(26, "g", PLAYGROUND_PIN_POSITIONS.led[0]);
-      return { x, y, seated: true, glow: "#ff4d5a" };
+      const [x, y] = atHole(27, "g", PLAYGROUND_PIN_POSITIONS.led[0]);
+      return { x, y, seated: true, glow: "#ff2438" };
     })(),
   },
 ];
 
 const DEMO_WIRES: DemoWire[] = [
+  // Alimentación desde la batería de 9 V y puentes entre rieles superior e inferior
   { from: ["V1", "+"], to: ["PB1", "top+2"], color: "#e5484d" },
   { from: ["V1", "-"], to: ["PB1", "top-2"], color: "#1f8fff" },
-  { from: ["PB1", "top+4"], to: ["PB1", "a4"], color: "#e5484d" },
+  { from: ["PB1", "top+30"], to: ["PB1", "bottom+30"], color: "#e5484d" },
+  { from: ["PB1", "top-29"], to: ["PB1", "bottom-29"], color: "#1f8fff" },
+  // Entrada superior: pulsador táctil + pull-down + diodo hacia pin 1 del chip
+  { from: ["PB1", "top+3"], to: ["PB1", "a3"], color: "#e5484d" },
+  { from: ["PB1", "a8"], to: ["PB1", "top-8"], color: "#1f8fff" },
   { from: ["PB1", "e5"], to: ["PB1", "e9"], color: "#f2c230" },
-  { from: ["PB1", "c12"], to: ["PB1", "c16"], color: "#ff8a3d" },
-  { from: ["PB1", "a17"], to: ["PB1", "top-17"], color: "#1f8fff" },
-  { from: ["PB1", "top+20"], to: ["PB1", "j20"], color: "#e5484d" },
-  { from: ["PB1", "f23"], to: ["PB1", "f26"], color: "#33c27a" },
-  { from: ["PB1", "j27"], to: ["PB1", "top-27"], color: "#1f8fff" },
+  // Alimentación y capacitor de desacoplo del chip DIP-16
+  { from: ["PB1", "top+14"], to: ["PB1", "a14"], color: "#e5484d" },
+  { from: ["PB1", "a15"], to: ["PB1", "top-15"], color: "#1f8fff" },
+  // Entrada inferior: divisor con fotorresistencia (LDR) hacia entrada del chip
+  { from: ["PB1", "bottom+3"], to: ["PB1", "j3"], color: "#e5484d" },
+  { from: ["PB1", "j7"], to: ["PB1", "bottom-7"], color: "#1f8fff" },
+  { from: ["PB1", "h4"], to: ["PB1", "h13"], color: "#ff8a3d" },
+  // Salidas superiores: dos LEDs con sus resistencias
+  { from: ["PB1", "a22"], to: ["PB1", "top-22"], color: "#1f8fff" },
+  { from: ["PB1", "c17"], to: ["PB1", "b24"], color: "#33c27a" },
+  { from: ["PB1", "a28"], to: ["PB1", "top-28"], color: "#1f8fff" },
+  // Salida inferior: resistencia de base directo desde f17 a Q1 (col 20) y colector al tercer LED
+  { from: ["PB1", "j22"], to: ["PB1", "bottom-22"], color: "#1f8fff" },
+  { from: ["PB1", "bottom+24"], to: ["PB1", "j24"], color: "#e5484d" },
+  { from: ["PB1", "f28"], to: ["PB1", "f21"], color: "#f2c230" },
 ];
 
 class HeroStage {
@@ -211,7 +370,7 @@ class HeroStage {
     const box = new THREE.Box3();
 
     for (const part of DEMO_PARTS) {
-      const pins = part.seated ? PLAYGROUND_PIN_POSITIONS[part.spec.type] : undefined;
+      const pins = part.pins ?? (part.seated ? PLAYGROUND_PIN_POSITIONS[part.spec.type] : undefined);
       const built =
         part.spec.type === "breadboard"
           ? buildBreadboard(palette, SCALE)
@@ -232,7 +391,7 @@ class HeroStage {
             obj.material.emissiveIntensity = 2.8;
           }
         });
-        const light = new THREE.PointLight(part.glow, 65, 85, 1);
+        const light = new THREE.PointLight(part.glow, 52, 78, 1);
         light.position.set(0, CY, 12);
         built.root.add(light);
         this.disposables.push(light);

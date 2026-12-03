@@ -79,7 +79,7 @@ export function CtaZoom() {
           </div>
           <div className="cta-final-copy">
             <p className="cta-big">Empieza a armar</p>
-            <p className="cta-sub">Sin instalar nada: el circuito se arma, se simula y se examina aquí mismo, en claro o en oscuro.</p>
+            <p className="cta-sub">Prueba tus circuitos en tiempo real desde el navegador, sin instalar nada.</p>
             <Link className="cta-primary" href="/simulador">
               <span aria-hidden="true">▶</span> Empezar a armar
             </Link>

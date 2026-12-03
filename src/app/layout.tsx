@@ -7,8 +7,8 @@ import { SpotlightTracker } from "@/components/site/spotlight-tracker";
 
 export const metadata: Metadata = {
   title: {
-    default: "Circuitos — Simulador de electrónica",
-    template: "%s · Circuitos",
+    default: "Xirkuitree — Simulador de electrónica",
+    template: "%s · Xirkuitree",
   },
   description:
     "Arma un circuito en la protoboard, simúlalo y examina cada componente en isométrico y 3D, con sus fallos reales.",

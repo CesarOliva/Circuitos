@@ -2,8 +2,7 @@
 
 import { useEffect } from "react";
 
-// Las placas de la galería de componentes vienen del kit isométrico, así que se apuntan por selector en vez de por clase.
-const TARGETS = ".spotlight, .sim-gallery .iso-plate";
+const TARGETS = ".spotlight";
 
 // Un solo listener para todo el sitio: guarda la posición del puntero en --mx/--my del elemento con halo que esté debajo.
 export function SpotlightTracker() {

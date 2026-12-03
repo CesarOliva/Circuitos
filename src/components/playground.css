@@ -22,7 +22,6 @@
 @keyframes pulse { 50% { opacity: .45; box-shadow: 0 0 2px var(--accent); } }
 
 .intro { display: grid; justify-items: start; gap: 10px; padding: 30px 0 22px; animation: intro-rise 0.6s ease both; }
-.intro-eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px; border: 1px solid rgb(31 143 255 / 30%); border-radius: 999px; background: var(--accent-soft); color: var(--accent-bright); font-size: 11px; font-weight: 650; letter-spacing: 0.02em; }
 .intro h1 { margin: 0; font-size: clamp(22px, 2.6vw, 28px); line-height: 1.2; letter-spacing: -0.02em; font-weight: 650; }
 .intro p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
 @keyframes intro-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -280,7 +279,6 @@ button:focus-visible,input:focus-visible { outline: 3px solid var(--accent-brigh
   --glow: 0 0 18px rgb(31 143 255 / 22%);
 }
 [data-theme="light"] .workspace { box-shadow: 0 0 0 1px rgb(31 143 255 / 8%), 0 14px 40px rgb(13 38 76 / 14%); }
-[data-theme="light"] .intro-eyebrow,
 [data-theme="light"] .view-toggle button[aria-pressed="true"],
 [data-theme="light"] .control-button,
 [data-theme="light"] .readout { color: #0a5cb8; }

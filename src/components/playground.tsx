@@ -1520,7 +1520,6 @@ export default function Playground({ courses }: { courses: Course[] }) {
     <>
     <main className="playground">
       <section className="intro">
-        <span className="intro-eyebrow"><span className="live-dot" /> Playground · simulador básico</span>
         <h1>Arma tu circuito</h1>
         <p>Agrega componentes, conecta sus terminales y descubre qué pasa al cerrar el circuito.</p>
       </section>

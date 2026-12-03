@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Xirkuitree">
   <title>Xirkuitree</title>
   <!-- El mismo isotipo del header y la intro (intro3d/brand.tsx): árbol de pistas con LEDs transparentes
-       y el LED naranja encendido, en su contenedor ligeramente iluminado. -->
+       y el LED naranja encendido, en su contenedor oscuro neutro. -->
   <defs>
-    <linearGradient id="box" x1="0" y1="0" x2="0.55" y2="1"><stop offset="0" stop-color="#2B1A0F"/><stop offset="1" stop-color="#170D07"/></linearGradient>
-    <radialGradient id="boxlight" cx="0.72" cy="0.66" r="0.62"><stop offset="0" stop-color="#FF7A3D" stop-opacity="0.22"/><stop offset="1" stop-color="#FF7A3D" stop-opacity="0"/></radialGradient>
+    <linearGradient id="box" x1="0" y1="0" x2="0.55" y2="1"><stop offset="0" stop-color="#161E2C"/><stop offset="1" stop-color="#0A0E17"/></linearGradient>
+    <radialGradient id="boxlight" cx="0.5" cy="0" r="0.7"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.07"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
     
 <filter id="glow" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="10"/></filter>
 <filter id="core" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3"/></filter>
@@ -14,7 +14,7 @@
 
   </defs>
   <rect x="0.5" y="0.5" width="63" height="63" rx="16" fill="url(#box)"/>
-  <rect x="0.5" y="0.5" width="63" height="63" rx="16" fill="url(#boxlight)" stroke="#FF7A3D" stroke-opacity="0.34"/>
+  <rect x="0.5" y="0.5" width="63" height="63" rx="16" fill="url(#boxlight)"/>
   <g transform="translate(7.098 6.698) scale(0.13317)" fill="none"><g fill="none" stroke="#EAF2F1" stroke-width="23" stroke-linecap="butt" stroke-linejoin="round">
 <path d="M87.5 178H137"/><path d="M170.6 91.4L137 125V180L221 264"/>
 <path d="M305.6 122.4L275 153H240L145 248V340H200V285L245 240H277.5"/></g><g transform="translate(170.6 91.4) rotate(45) scale(1.65)"><path d="M-7 0V-17M7 0V-17" stroke="#EAF2F1" stroke-width="6" stroke-linecap="round"/>

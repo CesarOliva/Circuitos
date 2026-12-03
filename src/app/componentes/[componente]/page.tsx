@@ -54,12 +54,6 @@ export default async function FichaPage({ params }: PageProps<"/componentes/[com
   return (
     <main className="iso sim-gallery ficha">
       <header className="sim-header">
-        <div className="sim-navs">
-          <nav className="sim-nav" aria-label="Secciones">
-            <Link href="/componentes">Componentes 2D</Link>
-            <Link href="/componentes/3d">Componentes 3D</Link>
-          </nav>
-        </div>
         <p className="ficha-ruta">
           <Link href="/componentes">Componentes</Link> / {ficha.grupo}
         </p>

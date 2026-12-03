@@ -23,11 +23,6 @@ export default async function ComponentesFallosPage({ searchParams }: PageProps<
     <main className="iso sim-gallery">
       <header className="sim-header">
         <div className="sim-navs">
-          <nav className="sim-nav" aria-label="Vistas">
-            <Link href="/componentes">Componentes 2D</Link>
-            <Link href="/componentes/3d">Componentes 3D</Link>
-            <span aria-current="page">Componentes en fallo</span>
-          </nav>
           <nav className="sim-nav" aria-label="Montaje">
             {loose ? <Link href="/componentes/fallos">En placa</Link> : <span aria-current="page">En placa</span>}
             {loose ? <span aria-current="page">Sueltos</span> : <Link href="/componentes/fallos?montaje=sueltos">Sueltos</Link>}

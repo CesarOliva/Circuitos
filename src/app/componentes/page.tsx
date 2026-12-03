@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import "@/components/iso/iso.css";
 import "@/components/simulador/simulador.css";
 import { CATALOG } from "@/components/simulador/catalog";
@@ -16,11 +15,6 @@ export default function ComponentesPage() {
   return (
     <main className="iso sim-gallery">
       <header className="sim-header">
-        <nav className="sim-nav" aria-label="Vistas">
-          <span aria-current="page">Componentes 2D</span>
-          <Link href="/componentes/3d">Componentes 3D</Link>
-          {/* <Link href="/componentes/fallos">Componentes en fallo</Link> */}
-        </nav>
         <h1>Componentes del simulador</h1>
         <p>Pasa sobre un terminal para identificarlo. Selecciona un componente para abrir su ficha técnica.</p>
       </header>

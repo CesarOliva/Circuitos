@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Xirkuitree">
+  <title>Xirkuitree</title>
+  <!-- El mismo isotipo del header y la intro (intro3d/brand.tsx): árbol de pistas con LEDs transparentes
+       y el LED naranja encendido, en su contenedor ligeramente iluminado. -->
+  <defs>
+    <linearGradient id="box" x1="0" y1="0" x2="0.55" y2="1"><stop offset="0" stop-color="#2B1A0F"/><stop offset="1" stop-color="#170D07"/></linearGradient>
+    <radialGradient id="boxlight" cx="0.72" cy="0.66" r="0.62"><stop offset="0" stop-color="#FF7A3D" stop-opacity="0.22"/><stop offset="1" stop-color="#FF7A3D" stop-opacity="0"/></radialGradient>
+    
+<filter id="glow" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="10"/></filter>
+<filter id="core" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3"/></filter>
+<radialGradient id="halo-g"><stop offset="0" stop-color="#FF7A3D" stop-opacity="0.55"/><stop offset="0.45" stop-color="#FF7A3D" stop-opacity="0.22"/><stop offset="1" stop-color="#FF7A3D" stop-opacity="0"/></radialGradient>
+<linearGradient id="clear" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/><stop offset="0.2" stop-color="#FFFFFF" stop-opacity="0.07"/><stop offset="0.75" stop-color="#FFFFFF" stop-opacity="0.04"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.32"/></linearGradient>
+<radialGradient id="litclear" cx="0.5" cy="0.62" r="0.62"><stop offset="0" stop-color="#FFF6EE"/><stop offset="0.22" stop-color="#FFC7A3" stop-opacity="0.95"/><stop offset="0.6" stop-color="#FF7A3D" stop-opacity="0.72"/><stop offset="1" stop-color="#FF6526" stop-opacity="0.6"/></radialGradient>
+
+  </defs>
+  <rect x="0.5" y="0.5" width="63" height="63" rx="16" fill="url(#box)"/>
+  <rect x="0.5" y="0.5" width="63" height="63" rx="16" fill="url(#boxlight)" stroke="#FF7A3D" stroke-opacity="0.34"/>
+  <g transform="translate(7.098 6.698) scale(0.13317)" fill="none"><g fill="none" stroke="#EAF2F1" stroke-width="23" stroke-linecap="butt" stroke-linejoin="round">
+<path d="M87.5 178H137"/><path d="M170.6 91.4L137 125V180L221 264"/>
+<path d="M305.6 122.4L275 153H240L145 248V340H200V285L245 240H277.5"/></g><g transform="translate(170.6 91.4) rotate(45) scale(1.65)"><path d="M-7 0V-17M7 0V-17" stroke="#EAF2F1" stroke-width="6" stroke-linecap="round"/>
+<g fill="#EAF2F1" stroke="#EAF2F1" opacity="0.8"><path d="M-7 -17V-30M7 -17V-33" stroke-width="3" stroke-linecap="round" fill="none"/>
+<path d="M-14 -30H-1V-35L-8 -38L-14 -35Z" stroke="none"/><path d="M4 -33H10V-36H4Z" stroke="none"/>
+<path d="M7 -36Q2 -46 -6 -38" fill="none" stroke-width="1.3"/></g>
+<path d="M-20 -17H20V-24H-20Z" fill="#FFFFFF" fill-opacity="0.14" stroke="#EAF2F1" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M-15 -24V-42A15 15 0 0 1 15 -42V-24Z" fill="url(#clear)" stroke="#EAF2F1" stroke-opacity="0.9" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M-10 -27V-43A11 11 0 0 1 -5 -52" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"/>
+<circle cx="7" cy="-50" r="2" fill="#FFFFFF" opacity="0.85"/></g><g transform="translate(305.6 122.4) rotate(45) scale(1.65)"><path d="M-7 0V-17M7 0V-17" stroke="#EAF2F1" stroke-width="6" stroke-linecap="round"/>
+<g fill="#EAF2F1" stroke="#EAF2F1" opacity="0.8"><path d="M-7 -17V-30M7 -17V-33" stroke-width="3" stroke-linecap="round" fill="none"/>
+<path d="M-14 -30H-1V-35L-8 -38L-14 -35Z" stroke="none"/><path d="M4 -33H10V-36H4Z" stroke="none"/>
+<path d="M7 -36Q2 -46 -6 -38" fill="none" stroke-width="1.3"/></g>
+<path d="M-20 -17H20V-24H-20Z" fill="#FFFFFF" fill-opacity="0.14" stroke="#EAF2F1" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M-15 -24V-42A15 15 0 0 1 15 -42V-24Z" fill="url(#clear)" stroke="#EAF2F1" stroke-opacity="0.9" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M-10 -27V-43A11 11 0 0 1 -5 -52" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"/>
+<circle cx="7" cy="-50" r="2" fill="#FFFFFF" opacity="0.85"/></g><g transform="translate(87.5 178) rotate(-90) scale(1.65)"><path d="M-7 0V-17M7 0V-17" stroke="#EAF2F1" stroke-width="6" stroke-linecap="round"/>
+<g fill="#EAF2F1" stroke="#EAF2F1" opacity="0.8"><path d="M-7 -17V-30M7 -17V-33" stroke-width="3" stroke-linecap="round" fill="none"/>
+<path d="M-14 -30H-1V-35L-8 -38L-14 -35Z" stroke="none"/><path d="M4 -33H10V-36H4Z" stroke="none"/>
+<path d="M7 -36Q2 -46 -6 -38" fill="none" stroke-width="1.3"/></g>
+<path d="M-20 -17H20V-24H-20Z" fill="#FFFFFF" fill-opacity="0.14" stroke="#EAF2F1" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M-15 -24V-42A15 15 0 0 1 15 -42V-24Z" fill="url(#clear)" stroke="#EAF2F1" stroke-opacity="0.9" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M-10 -27V-43A11 11 0 0 1 -5 -52" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"/>
+<circle cx="7" cy="-50" r="2" fill="#FFFFFF" opacity="0.85"/></g><g transform="translate(277.5 240) rotate(90) scale(1.65)"><path d="M-7 0V-17M7 0V-17" stroke="#EAF2F1" stroke-width="6" stroke-linecap="round"/>
+<circle cx="0" cy="-38" r="80" fill="url(#halo-g)"/>
+<path d="M-15 -24V-42A15 15 0 0 1 15 -42V-24Z" fill="#FF7A3D" filter="url(#glow)" transform="translate(0 -36) scale(1.7) translate(0 36)"/>
+<path d="M-20 -17H20V-24H-20Z" fill="#FF7A3D" fill-opacity="0.65" stroke="#FFC7A3" stroke-width="3" stroke-linejoin="round"/>
+<path d="M-15 -24V-42A15 15 0 0 1 15 -42V-24Z" fill="url(#litclear)" stroke="#FFC7A3" stroke-width="3" stroke-linejoin="round"/>
+<g fill="#9A3510" stroke="#9A3510" opacity="0.5"><path d="M-7 -17V-30M7 -17V-33" stroke-width="3" stroke-linecap="round" fill="none"/>
+<path d="M-14 -30H-1V-35L-8 -38L-14 -35Z" stroke="none"/><path d="M4 -33H10V-36H4Z" stroke="none"/>
+<path d="M7 -36Q2 -46 -6 -38" fill="none" stroke-width="1.3"/></g>
+<ellipse cx="-6" cy="-38" rx="7" ry="6" fill="#FFFFFF" filter="url(#core)"/>
+<path d="M-10 -27V-43A11 11 0 0 1 -5 -52" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"/>
+<circle cx="7" cy="-50" r="2" fill="#FFFFFF" opacity="0.85"/></g></g>
+</svg>

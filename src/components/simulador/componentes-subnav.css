@@ -1,11 +1,11 @@
-/* Sub-header de /componentes: barra pegajosa justo bajo el header global (60 px; 54 px en móvil).
+/* Sub-header de /componentes: barra pegajosa justo bajo el header global (--site-header-h).
    Pestañas subrayadas, no píldoras, para distinguir la navegación entre vistas de los filtros
    de cada página (que sí son píldoras). El subrayado naranja repite el color de «Componentes»
    activo en el header global: la pestaña cuelga de esa sección. */
 
 .componentes-subnav {
   position: sticky;
-  top: 60px;
+  top: var(--site-header-h);
   z-index: 90;
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--background) 86%, transparent);
@@ -73,14 +73,10 @@
 
 /* El índice pegajoso de la ficha queda por debajo de las dos barras. */
 .componentes-subnav ~ .ficha .ficha-indice {
-  top: 128px;
+  top: calc(var(--site-header-h) + 68px);
 }
 
 @media (max-width: 760px) {
-  .componentes-subnav {
-    top: 54px;
-  }
-
   .componentes-subnav-inner {
     gap: 18px;
     padding: 0 18px;

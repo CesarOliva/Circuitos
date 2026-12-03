@@ -1,6 +1,7 @@
 /*
   Marca de Xirkuitree: un árbol de pistas de circuito con un LED transparente al final de cada rama;
-  sólo el LED naranja está encendido —circuito + tree—. La usan la intro y el encabezado del sitio.
+  sólo un LED está encendido en naranja —circuito + tree—: en el encabezado, el de la sección en la que
+  está el usuario; en la intro, el de Inicio. La usan la intro y el encabezado del sitio.
   Todos los trazos usan pathLength="1" para que la intro los dibuje con stroke-dashoffset de 1 a 0.
 */
 
@@ -49,38 +50,42 @@ function LedShine() {
  * patas en (0, 0); `x`, `y` y `angle` lo colocan al final de una pista. El cuerpo casi no tiene
  * relleno: como en el vidrio, los bordes reflejan más que el centro y se ve la estructura interna.
  * Encendido, la luz nace en el chip y se difunde naranja por el domo, con el interior a contraluz.
+ * Las dos capas (apagado y encendido) están siempre dibujadas y se cruzan con un fundido, para que al
+ * cambiar de sección un LED se apague mientras el otro se enciende. Sólo el LED encendido lleva
+ * data-glow: es el que la intro hace parpadear.
  */
-function Led({ x, y, angle, lit, fx }: { x: number; y: number; angle: number; lit?: boolean; fx: string }) {
+function Led({ x, y, angle, lit, fx }: { x: number; y: number; angle: number; lit: boolean; fx: string }) {
+  const fade = { transition: "opacity 0.45s ease" };
+  const glow = lit ? { "data-glow": "" } : {};
   return (
     <g transform={`translate(${x} ${y}) rotate(${angle}) scale(${LED_SCALE})`}>
       <g data-node>
         <path d={LED_LEGS} stroke={INK} strokeWidth="6" strokeLinecap="round" />
-        {lit ? (
-          <>
-            <g data-glow>
-              {/* halo amplio y suave (degradado: no depende de la región de un filtro) */}
-              <circle cx="0" cy="-38" r="80" fill={`url(#${fx}-halo)`} />
-              {/* resplandor cercano */}
-              <path
-                d={LED_BODY}
-                fill={ACCENT}
-                filter={`url(#${fx}-glow)`}
-                transform="translate(0 -36) scale(1.7) translate(0 36)"
-              />
-            </g>
-            <path d={LED_FLANGE} fill={ACCENT} fillOpacity="0.65" stroke="#FFC7A3" strokeWidth="3" strokeLinejoin="round" />
-            <path d={LED_BODY} fill={`url(#${fx}-lit)`} stroke="#FFC7A3" strokeWidth="3" strokeLinejoin="round" />
-            <LedInside color="#9A3510" opacity={0.5} />
-            {/* chip encendido sobre el yunque: el punto más brillante del LED */}
-            <ellipse data-glow cx="-6" cy="-38" rx="7" ry="6" fill="#FFFFFF" filter={`url(#${fx}-core)`} />
-          </>
-        ) : (
-          <>
-            <LedInside color={INK} opacity={0.8} />
-            <path d={LED_FLANGE} fill={INK} fillOpacity="0.12" stroke={INK} strokeWidth="3.5" strokeLinejoin="round" />
-            <path d={LED_BODY} fill={`url(#${fx}-clear)`} stroke={INK} strokeOpacity="0.9" strokeWidth="3.5" strokeLinejoin="round" />
-          </>
-        )}
+        {/* apagado */}
+        <g opacity={lit ? 0 : 1} style={fade}>
+          <LedInside color={INK} opacity={0.8} />
+          <path d={LED_FLANGE} fill={INK} fillOpacity="0.12" stroke={INK} strokeWidth="3.5" strokeLinejoin="round" />
+          <path d={LED_BODY} fill={`url(#${fx}-clear)`} stroke={INK} strokeOpacity="0.9" strokeWidth="3.5" strokeLinejoin="round" />
+        </g>
+        {/* encendido */}
+        <g opacity={lit ? 1 : 0} style={fade}>
+          <g {...glow}>
+            {/* halo amplio y suave (degradado: no depende de la región de un filtro) */}
+            <circle cx="0" cy="-38" r="80" fill={`url(#${fx}-halo)`} />
+            {/* resplandor cercano */}
+            <path
+              d={LED_BODY}
+              fill={ACCENT}
+              filter={`url(#${fx}-glow)`}
+              transform="translate(0 -36) scale(1.7) translate(0 36)"
+            />
+          </g>
+          <path d={LED_FLANGE} fill={ACCENT} fillOpacity="0.65" stroke="#FFC7A3" strokeWidth="3" strokeLinejoin="round" />
+          <path d={LED_BODY} fill={`url(#${fx}-lit)`} stroke="#FFC7A3" strokeWidth="3" strokeLinejoin="round" />
+          <LedInside color="#9A3510" opacity={0.5} />
+          {/* chip encendido sobre el yunque: el punto más brillante del LED */}
+          <ellipse {...glow} cx="-6" cy="-38" rx="7" ry="6" fill="#FFFFFF" filter={`url(#${fx}-core)`} />
+        </g>
         <LedShine />
       </g>
     </g>
@@ -88,11 +93,27 @@ function Led({ x, y, angle, lit, fx }: { x: number; y: number; angle: number; li
 }
 
 /**
+ * Los cuatro LEDs, uno por sección del sitio. Inicio enciende el de abajo a la derecha (el nodo activo
+ * original del logo, el que se enciende en la intro); Simulador, Cursos y Componentes siguen el menú en
+ * el sentido de las agujas del reloj desde la izquierda. El orden del arreglo es el orden en que la intro
+ * hace aparecer los LEDs: no cambiarlo.
+ */
+const LEDS = [
+  { seccion: "cursos", x: 170.6, y: 91.4, angle: 45 }, // arriba
+  { seccion: "componentes", x: 305.6, y: 122.4, angle: 45 }, // arriba a la derecha
+  { seccion: "simulador", x: 87.5, y: 178, angle: -90 }, // izquierda
+  { seccion: "inicio", x: 277.5, y: 240, angle: 90 }, // abajo a la derecha
+] as const;
+
+export type BrandSeccion = (typeof LEDS)[number]["seccion"];
+
+/**
  * Isotipo de Xirkuitree: árbol de pistas. Dos pistas bajan desde los LEDs superiores, se cruzan y
- * forman el tronco hueco; de él sale la rama del LED naranja, el único encendido (el nodo activo).
+ * forman el tronco hueco; de él sale la rama del LED de abajo a la derecha. Un solo LED está encendido
+ * (el nodo activo): el de la sección `activo` (por defecto, Inicio).
  * Pistas y LEDs transparentes en el color del texto (currentColor); el LED activo, siempre en naranja.
  */
-export function BrandMark({ className }: { className?: string }) {
+export function BrandMark({ className, activo = "inicio" }: { className?: string; activo?: BrandSeccion }) {
   // Ids únicos para filtros y degradados: en Inicio la intro y el encabezado muestran el isotipo a la vez.
   const fx = `led${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
@@ -140,10 +161,9 @@ export function BrandMark({ className }: { className?: string }) {
         />
       </g>
       {/* LEDs al final de cada rama, en la dirección de su pista */}
-      <Led x={170.6} y={91.4} angle={45} fx={fx} />
-      <Led x={305.6} y={122.4} angle={45} fx={fx} />
-      <Led x={87.5} y={178} angle={-90} fx={fx} />
-      <Led x={277.5} y={240} angle={90} lit fx={fx} />
+      {LEDS.map((led) => (
+        <Led key={led.seccion} x={led.x} y={led.y} angle={led.angle} lit={led.seccion === activo} fx={fx} />
+      ))}
     </svg>
   );
 }

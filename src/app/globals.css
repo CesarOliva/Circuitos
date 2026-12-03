@@ -40,6 +40,9 @@
   --glow: 0 0 18px rgb(31 143 255 / 45%);
   --ok: #4fd8a0;
   --bad: #ff6b75;
+  /* Color de marca: el naranja del logo y de los acentos. --brand-rgb permite usarlo con transparencia. */
+  --brand-rgb: 255 122 61;
+  --brand: rgb(var(--brand-rgb));
   color-scheme: dark;
 }
 

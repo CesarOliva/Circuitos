@@ -7,7 +7,7 @@ import { gsap } from "gsap";
   `timeline.time(transcurrido)`, a partir de performance.now(), para que la duración no se estire.
 
     0.0 – 0.3  fondo oscuro
-    0.3 – 0.9  el isotipo se traza: aparecen los LEDs, las pistas se dibujan y se enciende el LED turquesa
+    0.3 – 0.9  el isotipo se traza: aparecen los LEDs, las pistas se dibujan y se enciende el LED naranja
     0.5 – 1.0  cada letra del nombre sube y se enfoca, de izquierda a derecha
     0.9 – 1.3  "tree" se enciende con el LED
     1.3 – 2.0  el logotipo se mantiene

@@ -7,20 +7,6 @@
   color: var(--foreground);
 }
 
-.edu-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 12px;
-  padding: 5px 11px;
-  border: 1px solid rgb(31 143 255 / 30%);
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  font-size: var(--text-xs);
-  font-weight: 600;
-}
-
 .edu h1 {
   margin: 0 0 10px;
   font-size: var(--text-2xl);
@@ -164,9 +150,9 @@
 }
 
 .course-card:hover {
-  border-color: #ff7a3d;
+  border-color: var(--brand);
   translate: 0 -3px;
-  box-shadow: 0 0 0 1px rgb(255 122 61 / 18%), 0 16px 36px rgb(0 0 0 / 22%), 0 0 30px rgb(255 122 61 / 10%);
+  box-shadow: 0 0 0 1px rgb(var(--brand-rgb) / 18%), 0 16px 36px rgb(0 0 0 / 22%), 0 0 30px rgb(var(--brand-rgb) / 10%);
 }
 
 .course-card h3 {

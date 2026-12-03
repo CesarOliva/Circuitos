@@ -15,7 +15,6 @@ export default async function CursosPage() {
 
   return (
     <main className="edu edu-courses">
-      <p className="edu-eyebrow">Aprende por asignatura</p>
       <h1>Cursos</h1>
       <p className="edu-lead">
         Elige un curso. Cada uno tiene lecciones cortas y un quiz para comprobar lo aprendido.

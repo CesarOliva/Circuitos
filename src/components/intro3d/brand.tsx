@@ -1,6 +1,6 @@
 /*
   Marca de Xirkuitree: un árbol de pistas de circuito con un LED al final de cada rama; sólo el
-  LED turquesa está encendido —circuito + tree—. La usan la intro y el encabezado del sitio.
+  LED naranja está encendido —circuito + tree—. La usan la intro y el encabezado del sitio.
   Todos los trazos usan pathLength="1" para que la intro los dibuje con stroke-dashoffset de 1 a 0.
 */
 
@@ -10,8 +10,9 @@ export const BRAND_NAME = "Xirkuitree";
 /** Parte del nombre que va en color de acento. */
 const ACCENT_FROM = 6; // "Xirkui" + "tree"
 
-const INK = "#EAF2F1";
-const ACCENT = "#00D2A5";
+// Las pistas y los LEDs apagados toman el color del texto: claro en la intro y en el tema oscuro, oscuro en el claro.
+const INK = "currentColor";
+const ACCENT = "#FF7A3D";
 const LED_LEGS = "M-7 0V-17M7 0V-17";
 const LED_FLANGE = "M-20 -17H20V-24H-20Z";
 const LED_BODY = "M-15 -24V-42A15 15 0 0 1 15 -42V-24Z";
@@ -50,7 +51,7 @@ function Led({ x, y, angle, lit, fx }: { x: number; y: number; angle: number; li
           <path d={LED_BODY} />
         </g>
         {/* núcleo de luz dentro del domo: el punto más brillante del LED */}
-        {lit ? <ellipse data-glow cx="0" cy="-40" rx="8" ry="10" fill="#E6FFF8" filter={`url(#${fx}-core)`} /> : null}
+        {lit ? <ellipse data-glow cx="0" cy="-40" rx="8" ry="10" fill="#FFF1E6" filter={`url(#${fx}-core)`} /> : null}
       </g>
     </g>
   );
@@ -58,8 +59,8 @@ function Led({ x, y, angle, lit, fx }: { x: number; y: number; angle: number; li
 
 /**
  * Isotipo de Xirkuitree: árbol de pistas. Dos pistas bajan desde los LEDs superiores, se cruzan y
- * forman el tronco hueco; de él sale la rama del LED turquesa, el único encendido (el nodo activo).
- * Versión para fondo oscuro: pistas y LEDs claros, LED activo en turquesa eléctrico.
+ * forman el tronco hueco; de él sale la rama del LED naranja, el único encendido (el nodo activo).
+ * Las pistas y los LEDs apagados van en el color del texto; el LED activo, en naranja.
  */
 export function BrandMark({ className }: { className?: string }) {
   // Ids únicos para los filtros: en Inicio la intro y el encabezado muestran el isotipo a la vez.

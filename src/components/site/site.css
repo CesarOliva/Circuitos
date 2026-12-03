@@ -1,9 +1,9 @@
 /* Header global: barra pegajosa con la marca, la navegación entre secciones y el cambio de tema.
    --site-header-h es su altura: la usan las barras y los índices pegajosos que van debajo. En escritorio
-   el header es alto (96 px) para que el logo tenga 80 px de presencia; en móvil se compacta. */
+   el header mide 80 px para que el símbolo tenga 64 px de presencia; en móvil se compacta. */
 
 :root {
-  --site-header-h: 96px;
+  --site-header-h: 80px;
 }
 
 @media (max-width: 760px) {
@@ -38,7 +38,7 @@
   display: inline-flex;
   align-items: center;
   flex: none;
-  gap: 16px;
+  gap: 20px; /* aire para el brillo del LED encendido, que queda junto a la «X» */
   margin-right: 24px;
   color: var(--foreground);
   font-size: 1.5rem;
@@ -63,35 +63,24 @@
   color: var(--brand-accent);
 }
 
-/* Isotipo con LEDs en un cuadro siempre oscuro (sus trazos son claros), en cualquier tema.
-   Contenedor ligeramente iluminado y neutro (sin tinte naranja: el único naranja es el LED encendido),
-   sin borde: una luz blanca tenue desde arriba y un filo de luz en el canto. 80 px en escritorio. */
+/* Isotipo con LEDs directo sobre la barra, sin cuadro: símbolo y nombre se leen como un solo logotipo.
+   El dibujo usa currentColor: claro en modo oscuro y azul marino (el color del texto) en modo claro;
+   el LED encendido es naranja en los dos. El cuadro oscuro queda sólo para el favicon y el ícono de app. */
 .site-brand-mark {
   display: flex;
   align-items: center;
-  justify-content: center;
   flex: none;
-  width: 80px;
-  height: 80px;
-  border-radius: 20px;
-  background:
-    radial-gradient(circle at 50% 0%, rgb(255 255 255 / 7%), transparent 70%),
-    linear-gradient(160deg, #161e2c, #0a0e17);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 9%),
-    0 6px 18px rgb(0 0 0 / 28%);
-  transition: box-shadow 0.2s ease;
+  color: #eaf2f1;
 }
 
-.site-brand:hover .site-brand-mark {
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 12%),
-    0 8px 22px rgb(0 0 0 / 34%);
+[data-theme="light"] .site-brand-mark {
+  color: #0c1527;
+  --brand-glass: 0.6; /* el vidrio en azul marino pesa más sobre fondo claro */
 }
 
 .site-brand-symbol {
-  width: 66px;
-  height: 61px;
+  width: 70px;
+  height: 64px;
   overflow: visible;
 }
 
@@ -215,18 +204,9 @@
 
   .site-brand { margin-right: 0; }
 
-  .site-brand-mark {
-    width: 38px;
-    height: 38px;
-    border-radius: 10px;
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 9%),
-      0 3px 10px rgb(0 0 0 / 28%);
-  }
-
   .site-brand-symbol {
-    width: 31px;
-    height: 29px;
+    width: 44px;
+    height: 40px;
   }
 
   .site-brand-name { display: none; }

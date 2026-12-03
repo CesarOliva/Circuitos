@@ -18,7 +18,7 @@ export function SiteHeader() {
     <header className="site-header">
       <div className="site-header-inner">
         <Link className="site-brand" href="/" aria-label="Xirkuitree, inicio">
-          {/* Isotipo: árbol de pistas con LEDs (el mismo de la intro) */}
+          {/* Isotipo: árbol de pistas con LEDs (el mismo de la intro), sin cuadro */}
           <span className="site-brand-mark" aria-hidden="true">
             <BrandMark className="site-brand-symbol" />
           </span>

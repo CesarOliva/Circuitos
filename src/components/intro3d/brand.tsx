@@ -10,7 +10,9 @@ export const BRAND_NAME = "Xirkuitree";
 /** Parte del nombre que va en color de acento. */
 const ACCENT_FROM = 6; // "Xirkui" + "tree"
 
-const INK = "#EAF2F1";
+// Pistas y LEDs apagados toman el color del texto (currentColor): claros sobre fondo oscuro y azul marino
+// en el header en modo claro. La intro siempre es oscura (.x3d-name fija #EAF2F1).
+const INK = "currentColor";
 const ACCENT = "#FF7A3D";
 const LED_SCALE = 1.65;
 const LED_LEGS = "M-7 0V-17M7 0V-17";
@@ -75,7 +77,7 @@ function Led({ x, y, angle, lit, fx }: { x: number; y: number; angle: number; li
         ) : (
           <>
             <LedInside color={INK} opacity={0.8} />
-            <path d={LED_FLANGE} fill="#FFFFFF" fillOpacity="0.14" stroke={INK} strokeWidth="3.5" strokeLinejoin="round" />
+            <path d={LED_FLANGE} fill={INK} fillOpacity="0.12" stroke={INK} strokeWidth="3.5" strokeLinejoin="round" />
             <path d={LED_BODY} fill={`url(#${fx}-clear)`} stroke={INK} strokeOpacity="0.9" strokeWidth="3.5" strokeLinejoin="round" />
           </>
         )}
@@ -88,7 +90,7 @@ function Led({ x, y, angle, lit, fx }: { x: number; y: number; angle: number; li
 /**
  * Isotipo de Xirkuitree: árbol de pistas. Dos pistas bajan desde los LEDs superiores, se cruzan y
  * forman el tronco hueco; de él sale la rama del LED naranja, el único encendido (el nodo activo).
- * Versión para fondo oscuro: pistas claras, LEDs transparentes, LED activo en naranja.
+ * Pistas y LEDs transparentes en el color del texto (currentColor); el LED activo, siempre en naranja.
  */
 export function BrandMark({ className }: { className?: string }) {
   // Ids únicos para filtros y degradados: en Inicio la intro y el encabezado muestran el isotipo a la vez.
@@ -108,12 +110,13 @@ export function BrandMark({ className }: { className?: string }) {
           <stop offset="0.45" stopColor={ACCENT} stopOpacity="0.22" />
           <stop offset="1" stopColor={ACCENT} stopOpacity="0" />
         </radialGradient>
-        {/* epoxi transparente: bordes más brillantes que el centro (efecto Fresnel) */}
+        {/* epoxi transparente: bordes más brillantes que el centro (efecto Fresnel). En el color del trazo;
+            --brand-glass (0–1) atenúa el vidrio sobre fondos claros, donde un tinte oscuro pesa más. */}
         <linearGradient id={`${fx}-clear`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.45" />
-          <stop offset="0.2" stopColor="#FFFFFF" stopOpacity="0.07" />
-          <stop offset="0.75" stopColor="#FFFFFF" stopOpacity="0.04" />
-          <stop offset="1" stopColor="#FFFFFF" stopOpacity="0.32" />
+          <stop offset="0" stopColor={INK} style={{ stopOpacity: "calc(0.45 * var(--brand-glass, 1))" }} />
+          <stop offset="0.2" stopColor={INK} style={{ stopOpacity: "calc(0.07 * var(--brand-glass, 1))" }} />
+          <stop offset="0.75" stopColor={INK} style={{ stopOpacity: "calc(0.04 * var(--brand-glass, 1))" }} />
+          <stop offset="1" stopColor={INK} style={{ stopOpacity: "calc(0.32 * var(--brand-glass, 1))" }} />
         </linearGradient>
         {/* encendido: la luz nace en el chip (abajo) y se difunde por el domo */}
         <radialGradient id={`${fx}-lit`} cx="0.5" cy="0.62" r="0.62">

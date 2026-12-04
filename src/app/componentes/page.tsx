@@ -16,7 +16,7 @@ export default function ComponentesPage() {
   return (
     <main className="iso sim-gallery">
       <header className="sim-header">
-        <nav className="sim-nav" aria-label="Vistas">
+        <nav className="sim-nav sim-nav-catalog" aria-label="Vistas">
           <span aria-current="page">Componentes 2D</span>
           <Link href="/componentes/3d">Componentes 3D</Link>
           {/* <Link href="/componentes/fallos">Componentes en fallo</Link> */}

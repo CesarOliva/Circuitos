@@ -590,10 +590,6 @@
 /* ---------- Mascota Chip ---------- */
 
 .mascot {
-  --accent: #1f8fff;
-  --accent-bright: #5cb8ff;
-  --accent-ink: #9fd0ff;
-  --on-accent: #fff;
   position: fixed;
   right: 22px;
   bottom: 22px;
@@ -601,12 +597,6 @@
   display: grid;
   justify-items: end;
   gap: 12px;
-}
-
-[data-theme="light"] .mascot {
-  --accent: #0b6fdd;
-  --accent-bright: #1f8fff;
-  --accent-ink: #0a5cb8;
 }
 
 .mascot-face {
@@ -634,13 +624,13 @@
 }
 
 .mascot-head-shape {
-  fill: var(--surface-3);
-  stroke: var(--accent-bright);
+  fill: #303030;
+  stroke: var(--accent);
   stroke-width: 2;
 }
 
 .mascot-ear {
-  fill: var(--line-strong);
+  fill: #8a8a8a;
 }
 
 .mascot-antenna {
@@ -649,12 +639,12 @@
 }
 
 .mascot-antenna-tip {
-  fill: var(--accent-bright);
+  fill: var(--accent);
   animation: mascot-pulse 1.6s ease-in-out infinite;
 }
 
 .mascot-eye {
-  fill: var(--accent-bright);
+  fill: var(--accent);
   transform-box: fill-box;
   transform-origin: center;
   animation: mascot-blink 4s infinite;
@@ -662,7 +652,7 @@
 
 .mascot-mouth {
   fill: none;
-  stroke: var(--accent-bright);
+  stroke: var(--accent);
   stroke-width: 2.2;
   stroke-linecap: round;
 }
@@ -677,7 +667,13 @@
 }
 
 @keyframes mascot-pulse {
-  50% { opacity: 0.3; }
+  0%, 100% {
+    filter: drop-shadow(0 0 4px rgb(var(--brand-rgb) / 80%));
+  }
+  50% {
+    opacity: 0.3;
+    filter: drop-shadow(0 0 0 rgb(var(--brand-rgb) / 0%));
+  }
 }
 
 .mascot-panel {
@@ -831,7 +827,7 @@
   padding: 0 14px;
   border: 0;
   border-radius: 10px;
-  background: linear-gradient(#2c9dff, #1672e4);
+  background: var(--accent);
   color: var(--on-accent);
   font: inherit;
   font-size: var(--text-sm);

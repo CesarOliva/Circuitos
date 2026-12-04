@@ -22,10 +22,15 @@
 }
 
 .sim-gallery {
+  --sim-card-label: #fff;
   min-height: 100%;
   background: var(--anatomy-page);
   color: var(--anatomy-text);
   padding: 48px 24px 72px;
+}
+
+[data-theme="light"] .sim-gallery {
+  --sim-card-label: var(--anatomy-strong);
 }
 
 .sim-header {
@@ -79,6 +84,11 @@
 [data-theme="light"] .sim-nav [aria-current="page"] {
   background: var(--anatomy-lo);
   color: var(--anatomy-strong);
+}
+
+.sim-nav.sim-nav-catalog [aria-current="page"] {
+  background: var(--accent);
+  color: #000;
 }
 
 .sim-nav a:hover {
@@ -281,8 +291,12 @@
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
-  color: var(--anatomy-strong);
   top: -3px;
+}
+
+.sim-grid .iso-plate-corner[data-corner="title"],
+.sim-grid .iso-plate-corner[data-corner="fig"] {
+  color: var(--sim-card-label);
 }
 
 .sim-stage {
@@ -300,7 +314,7 @@
 }
 
 .sim-class {
-  color: var(--anatomy-text);
+  color: var(--sim-card-label, var(--anatomy-strong));
 }
 
 .sim-class-row {

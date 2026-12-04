@@ -95,7 +95,7 @@
 }
 
 .ficha-contenido a {
-  color: var(--anatomy-lit);
+  color: var(--anatomy-lit-text);
 }
 
 /* Figure beside the description when the part has a card. */
@@ -165,7 +165,7 @@
 
 .ficha-nivel-error { color: var(--anatomy-red); }
 .ficha-nivel-advertencia { color: #ffc24a; }
-.ficha-nivel-info { color: var(--anatomy-lit); }
+.ficha-nivel-info { color: var(--anatomy-lit-text); }
 
 .ficha-propiedades {
   padding: 12px;
@@ -416,7 +416,7 @@
 .validador-avisos li.validador-error span { color: var(--anatomy-red); }
 .validador-avisos li.validador-advertencia { border-left-color: #ffc24a; }
 .validador-avisos li.validador-advertencia span { color: #ffc24a; }
-.validador-avisos li.validador-info span { color: var(--anatomy-lit); }
+.validador-avisos li.validador-info span { color: var(--anatomy-lit-text); }
 
 .validador-ok {
   color: var(--anatomy-green);
@@ -465,7 +465,7 @@
 
 .ficha .quiz-kicker {
   margin: 0 0 6px;
-  color: var(--anatomy-lit);
+  color: var(--anatomy-lit-text);
   font-family: var(--anatomy-mono);
   font-size: var(--text-xs);
   letter-spacing: 0.06em;
@@ -594,7 +594,7 @@
   padding: 6px 0;
   border: 0;
   background: transparent;
-  color: var(--anatomy-lit);
+  color: var(--anatomy-lit-text);
   font: inherit;
   font-size: var(--text-sm);
   text-decoration: underline;

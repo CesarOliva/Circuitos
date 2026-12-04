@@ -64,7 +64,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   gap: 8px;
   margin: 0 0 20px;
   padding: 6px 12px;
-  border: 1px solid rgb(31 143 255 / 35%);
+  border: 1px solid rgb(var(--brand-rgb) / 35%);
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -77,7 +77,6 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   height: 7px;
   border-radius: 50%;
   background: var(--accent-bright);
-  box-shadow: 0 0 8px var(--accent);
   animation: pulse-dot 2.4s ease-in-out infinite;
 }
 
@@ -229,29 +228,29 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   padding: 0 20px;
   border-radius: 10px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: var(--text-base);
   font-weight: 600;
   text-decoration: none;
-  box-shadow: 0 8px 24px rgb(31 143 255 / 35%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
   transition: filter 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .cta-primary:hover {
   filter: brightness(1.1);
   transform: translateY(-2px);
-  box-shadow: 0 12px 32px rgb(31 143 255 / 50%);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
 }
 
 /* El botón principal de la portada va en el naranja de la marca; el texto es oscuro porque el blanco no contrasta sobre él. */
 .hero-ctas .cta-primary {
   background: var(--brand);
   color: #1a0d05;
-  box-shadow: 0 8px 24px rgb(var(--brand-rgb) / 35%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
 }
 
 .hero-ctas .cta-primary:hover {
-  box-shadow: 0 12px 32px rgb(var(--brand-rgb) / 50%);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
 }
 
 .hero-ctas .cta-primary:focus-visible {
@@ -276,7 +275,6 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 .cta-secondary:hover {
   border-color: var(--accent);
   transform: translateY(-2px);
-  box-shadow: 0 0 16px rgb(31 143 255 / 20%);
 }
 
 .cta-primary:focus-visible,
@@ -289,7 +287,14 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 /* ---------- Ventanas del sitio ---------- */
 
 .features {
+  --accent-bright: #5cb8ff;
+  --accent-soft: rgb(31 143 255 / 14%);
   padding: 10px 0 54px;
+}
+
+[data-theme="light"] .features {
+  --accent-bright: #1f8fff;
+  --accent-soft: rgb(31 143 255 / 12%);
 }
 
 .features-grid {
@@ -353,7 +358,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 .feature-card:hover {
   border-color: var(--brand);
   translate: 0 -4px;
-  box-shadow: 0 0 0 1px rgb(var(--brand-rgb) / 18%), 0 16px 36px rgb(0 0 0 / 22%), 0 0 30px rgb(var(--brand-rgb) / 10%);
+  box-shadow: 0 16px 36px rgb(0 0 0 / 22%);
 }
 
 .feature-head {
@@ -396,7 +401,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   grid-row: 3;
   justify-self: start;
   margin-top: 2px;
-  color: var(--accent-ink);
+  color: var(--foreground);
   font-size: var(--text-sm);
   font-weight: 600;
   transition: translate 0.18s ease;
@@ -419,7 +424,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   height: 150px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: radial-gradient(ellipse 70% 80% at 50% 0%, rgb(31 143 255 / 14%), transparent 70%), var(--background);
+  background: var(--background);
   perspective: 500px;
   overflow: hidden;
 }
@@ -547,12 +552,11 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 .tutorial-step:nth-of-type(2) { animation-delay: .35s; }
 .tutorial-step:nth-of-type(3) { animation-delay: .7s; }
 .tutorial-check { stroke: var(--accent-bright); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw-in .8s ease-in-out infinite alternate; }
-.tutorial-part { fill: var(--surface-2); stroke: var(--accent-bright); stroke-width: 1.5; animation: tutorial-glow 2.4s ease-in-out infinite; }
+.tutorial-part { fill: var(--surface-2); stroke: var(--accent-bright); stroke-width: 1.5; }
 .tutorial-part:nth-of-type(2) { animation-delay: .35s; }
 .tutorial-part:nth-of-type(3) { animation-delay: .7s; }
 .tutorial-part:nth-of-type(4) { animation-delay: 1.05s; }
 @keyframes tutorial-pop { 0%, 65%, 100% { transform: scale(1); opacity: .72; } 18% { transform: scale(1.18); opacity: 1; } }
-@keyframes tutorial-glow { 0%, 65%, 100% { filter: none; } 18% { filter: drop-shadow(0 0 5px var(--accent-bright)); } }
 
 /* Fallos: un triángulo de alerta que se balancea en 3D y una grieta que se dibuja. */
 .fv-fault {
@@ -640,7 +644,6 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   height: 3px;
   width: calc(var(--p) * 100%);
   background: linear-gradient(90deg, var(--accent-bright), var(--accent));
-  box-shadow: 0 0 12px var(--accent);
 }
 
 .stage-head {
@@ -717,7 +720,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 }
 
 @keyframes pulse-dot {
-  50% { opacity: 0.45; box-shadow: 0 0 2px var(--accent); }
+  50% { opacity: 0.45; }
 }
 
 /* ---------- Responsivo ---------- */
@@ -1013,7 +1016,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 }
 
 .how-sim-base {
-  fill: var(--accent);
+  fill: var(--brand);
 }
 
 .how-sim-on {
@@ -1029,6 +1032,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 }
 
 .how-sim-off-text {
+  fill: #1a0d05;
   opacity: calc(1 - var(--sim));
 }
 
@@ -1221,11 +1225,18 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 
 /* Fases segun --p: 0 a .70 la camara se acerca al LED, .72 a 1 aparece la invitacion. */
 .cta-stage {
+  --cta-blue: #1f8fff;
+  --cta-blue-bright: #5cb8ff;
   height: 280vh;
   --z: clamp(0, calc(var(--p) / 0.7), 1);
   --ze: calc(1 - pow(1 - var(--z), 2));
   --fin: clamp(0, calc((var(--p) - 0.72) * 5), 1);
   --ttl: clamp(0, calc(1 - var(--p) * 4), 1);
+}
+
+[data-theme="light"] .cta-stage {
+  --cta-blue: #0b6fdd;
+  --cta-blue-bright: #1f8fff;
 }
 
 .cta-sticky {
@@ -1283,7 +1294,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 
 .cta-pulse {
   fill: none;
-  stroke: var(--accent-bright);
+  stroke: var(--cta-blue-bright);
   stroke-width: 3.5;
   stroke-linecap: round;
   stroke-dasharray: 0.07 1;
@@ -1301,7 +1312,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 
 .cta-chip-ring {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--cta-blue);
   stroke-width: 6;
   opacity: 0.35;
   transform-box: fill-box;
@@ -1311,20 +1322,20 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 
 .cta-chip-body {
   fill: var(--surface-3);
-  stroke: var(--accent);
+  stroke: var(--cta-blue);
   stroke-width: 2.5;
 }
 
 .cta-chip-die {
   fill: var(--surface-2);
-  stroke: var(--accent-bright);
+  stroke: var(--cta-blue-bright);
   stroke-width: 1.5;
   opacity: 0.8;
 }
 
 .cta-wave {
   fill: none;
-  stroke: var(--accent-bright);
+  stroke: var(--cta-blue-bright);
   stroke-width: 3;
   stroke-linecap: round;
   stroke-dasharray: 14 10;
@@ -1339,7 +1350,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 }
 
 .cta-chip-dot {
-  fill: var(--accent-bright);
+  fill: var(--cta-blue-bright);
 }
 
 @keyframes cta-pulse {
@@ -1426,11 +1437,11 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   font-size: 17px;
   background: var(--brand);
   color: #1a0d05;
-  box-shadow: 0 8px 24px rgb(var(--brand-rgb) / 35%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
 }
 
 .cta-final-copy .cta-primary:hover {
-  box-shadow: 0 12px 32px rgb(var(--brand-rgb) / 50%);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
 }
 
 .cta-final-copy .cta-primary:focus-visible {

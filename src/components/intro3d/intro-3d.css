@@ -74,9 +74,7 @@
   will-change: transform, opacity;
 }
 
-/* "tree" en naranja, con luz propia como el LED: núcleo claro, resplandor cercano y
-   halo amplio. Se usa text-shadow (no filter) porque GSAP anima el filter de cada letra.
-   --x3d-tree-glow (0–1) lo enciende junto con el LED desde la línea de tiempo. */
+/* La luz del LED activa el brillo tenue del texto. */
 .x3d-name {
   --x3d-tree-glow: 0;
 }
@@ -84,10 +82,7 @@
 .x3d-name .is-accent {
   color: #ff7a3d;
   text-shadow:
-    0 0 2px rgb(255 236 220 / calc(var(--x3d-tree-glow) * 0.9)),
-    0 0 10px rgb(255 122 61 / calc(var(--x3d-tree-glow) * 0.85)),
-    0 0 26px rgb(255 122 61 / calc(var(--x3d-tree-glow) * 0.55)),
-    0 0 56px rgb(255 122 61 / calc(var(--x3d-tree-glow) * 0.35));
+    0 0 2px rgb(255 236 220 / calc(var(--x3d-tree-glow) * 0.9));
 }
 
 /* Saltar */
@@ -112,11 +107,11 @@
 
 .x3d-skip:hover {
   color: #e6edf9;
-  border-color: rgb(92 184 255 / 55%);
+  border-color: rgb(var(--brand-rgb) / 55%);
 }
 
 .x3d-skip:focus-visible {
-  outline: 3px solid #5cb8ff;
+  outline: 3px solid var(--brand);
   outline-offset: 2px;
 }
 
@@ -126,7 +121,7 @@
   border-radius: 4px;
   font: inherit;
   font-size: 0.65rem;
-  color: #5cb8ff;
+  color: var(--brand);
 }
 
 @media (max-width: 520px) {

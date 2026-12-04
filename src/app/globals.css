@@ -19,7 +19,7 @@
   --text-display: clamp(2.5rem, 5vw, 3.5rem);
 }
 
-/* Paleta de la página. El tema por defecto es el oscuro (negro y azul eléctrico);
+/* Paleta de la página. El tema por defecto es el oscuro (negro y naranja);
    el selector de tema aplica la preferencia guardada al montarse. */
 :root,
 [data-theme="dark"] {
@@ -32,12 +32,13 @@
   --line-strong: #283650;
   --muted: #8392ad;
   --faint: #5d6b86;
-  --accent: #1f8fff;
-  --accent-bright: #5cb8ff;
+  --accent: var(--brand);
+  --on-accent: #1a0d05;
+  --accent-bright: #ffa779;
   /* Texto de acento legible sobre --accent-soft en este tema. */
-  --accent-ink: #9fd0ff;
-  --accent-soft: rgb(31 143 255 / 14%);
-  --glow: 0 0 18px rgb(31 143 255 / 45%);
+  --accent-ink: #ffc6a7;
+  --accent-soft: rgb(var(--brand-rgb) / 14%);
+  --glow: 0 0 18px rgb(var(--brand-rgb) / 45%);
   --ok: #4fd8a0;
   --bad: #ff6b75;
   /* Color de marca: el naranja del logo y de los acentos. --brand-rgb permite usarlo con transparencia. */
@@ -56,11 +57,12 @@
   --line-strong: #b7c5dd;
   --muted: #4a5c7e;
   --faint: #7585a5;
-  --accent: #0b6fdd;
-  --accent-bright: #1f8fff;
-  --accent-ink: #0a5cb8;
-  --accent-soft: rgb(31 143 255 / 12%);
-  --glow: 0 0 18px rgb(31 143 255 / 22%);
+  --accent: #b94a17;
+  --accent-bright: var(--accent);
+  --on-accent: #fff;
+  --accent-ink: #91350d;
+  --accent-soft: rgb(var(--brand-rgb) / 12%);
+  --glow: 0 0 18px rgb(var(--brand-rgb) / 22%);
   --ok: #1f8a57;
   --bad: #d93843;
   color-scheme: light;

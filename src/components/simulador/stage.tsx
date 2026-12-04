@@ -2,7 +2,7 @@ import * as React from "react";
 import * as k from "@/components/iso/iso-kit";
 import { Dots, FaceText, Line, Solid } from "@/components/iso/react/draw";
 import type { Flat, Plan, Plane, Point3, SolidPaths, LineTone, Tone } from "@/components/iso/iso-kit";
-import { BLOCK_D, BLOCK_Y, BOARD, BOARD_T, PITCH, STANDOFF_H, STEP_Z, TOWER_D, TOWER_Z, blockOf, cellX, type Block } from "./layout";
+import { BOARD, BOARD_T, PITCH, STANDOFF_H, STEP_Z, TOWER_D, TOWER_Z, blockOf, cellX, type Block } from "./layout";
 
 export { traces } from "./layout";
 

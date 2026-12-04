@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { complementaryDetections, MIN_CONFIDENCE, overlapsWire, type PhotoAnalysis, type SamResult } from "./photo-import";
 
 const COLORS: Record<string, string> = {
@@ -8,7 +9,9 @@ const COLORS: Record<string, string> = {
 export function PhotoOverlay({ url, sam, analysis }: { url: string; sam: SamResult | null; analysis: PhotoAnalysis }) {
   const size = sam?.image ?? analysis.image;
   if (!size) {
-    return <div className="photo-overlay"><img src={url} alt="Foto importada" className="photo-overlay-plain" />
+    return <div className="photo-overlay"><div className="photo-overlay-plain-wrap">
+      <Image src={url} alt="Foto importada" fill sizes="100vw" unoptimized className="photo-overlay-plain" />
+    </div>
       <p className="photo-overlay-note">No hay segmentación de SAM para esta foto.</p></div>;
   }
   const { width, height } = size;

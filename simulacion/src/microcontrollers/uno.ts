@@ -1,5 +1,4 @@
 import {
-    ADCReference,
     AVRADC,
     AVRClock,
     AVRUSART,
@@ -17,7 +16,7 @@ import {
     timer2Config,
     usart0Config,
 } from "avr8js";
-import { BOARD_PROFILES, MAX_PIN_EVENTS, MAX_SERIAL_BYTES, type AnalogSignal, type DigitalSignal, type PinEvent, type PinInputs, type SerialEvent } from "./types.ts";
+import { BOARD_PROFILES, MAX_PIN_EVENTS, MAX_SERIAL_BYTES, type PinEvent, type PinInputs, type SerialEvent } from "./types.ts";
 
 const FLASH_WORDS = 16 * 1024;
 const CHUNK_CYCLES = 16_000;

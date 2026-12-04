@@ -36,7 +36,7 @@ import { simularCircuito } from "./simulador/simular";
 import "./playground.css";
 import "./photo-import.css";
 import { PhotoOverlay } from "./photo-overlay";
-import { analyzeWithSam, complementaryDetections, describeDetection, kindFromDinoLabel, photoColumn, projectSamComponents, splitPhotoHole, type DetectedPart, type PhotoAnalysis, type PhotoMeta, type SamResult } from "./photo-import";
+import { analyzeWithSam, complementaryDetections, kindFromDinoLabel, photoColumn, projectSamComponents, splitPhotoHole, type DetectedPart, type PhotoAnalysis, type PhotoMeta, type SamResult } from "./photo-import";
 
 // three.js only loads once someone opens the 3D view.
 const Circuit3D = dynamic(() => import("./simulador3d/circuit"), {
@@ -195,22 +195,6 @@ const examples = [
   { name: "Alarma ultrasónica", kinds: ["battery", "ultrasonic", "active-buzzer"] as Kind[], links: [[0, "+", 1, "VCC"], [0, "-", 1, "GND"], [1, "TRIG", 2, "+"], [1, "GND", 2, "-"]] as const },
 ];
 const initialParts: Part[] = [];
-const photoPartKinds = ["resistor", "led", "diode", "capacitor"] as const;
-
-function photoHole(point: CanvasPoint) {
-  const x = point.x * BB_W;
-  const y = point.y * BB_H;
-  let nearest: string | undefined;
-  let distance = BB_PITCH * 0.75;
-  for (const hole of BB_HOLES) {
-    const offset = Math.hypot(hole.x - x, hole.y - y);
-    if (offset < distance) {
-      distance = offset;
-      nearest = hole.id;
-    }
-  }
-  return nearest;
-}
 
 function makePart(parts: Part[], kind: Kind, x: number, y: number, width = 960): Part {
   const spec = specs[kind];
@@ -343,7 +327,7 @@ function snapToBoard(part: Part, x: number, y: number, parts: Part[], width: num
   return snapped.x === snap.x && snapped.y === snap.y ? snapped : position;
 }
 
-function mountImportedPart(part: Part, board: Part, width: number): Part {
+function mountImportedPart(part: Part, board: Part): Part {
   const terminals = specs[part.kind].terminals.map(terminal => terminalPoint(part, terminal.id));
   let best = part;
   let bestContacts = 0;
@@ -622,12 +606,6 @@ export default function Playground({ courses }: { courses: Course[] }) {
   const [{ layout: { parts, wires, width: canvasWidth = 960 }, past, future, selectedIds }, setEditor] = useState<EditorState>({
     layout: { parts: initialParts, wires: [], width: 960 }, past: [], future: [], selectedIds: [],
   });
-  const assistantComponents = useMemo(() => parts
-    .filter(part => part.kind !== "breadboard")
-    .map(part => {
-      const spec = specs[part.kind];
-      return `${spec.name} (${part.id}${spec.unit ? `, ${part.value} ${spec.unit}` : ""})`;
-    }), [parts]);
   const [selectedWireIds, setSelectedWireIds] = useState<string[]>([]);
   const setCircuit = (update: (layout: CircuitLayout) => CircuitLayout, group?: symbol) =>
     setEditor(current => recordEdit(current, update(current.layout), group));
@@ -699,8 +677,6 @@ export default function Playground({ courses }: { courses: Course[] }) {
   const skipClick = useRef(false);
   const locate3d = useRef<Locate | null>(null);
   const selected = selectedIds.length === 1 ? parts.find(part => part.id === selectedIds[0]) ?? null : null;
-  const selectedResult = selected ? result?.components.find(component => component.componentId === selected.id) : undefined;
-  const selectedFailure = selected ? result?.automaticFailures?.[selected.id] as FalloAutomatico | undefined : undefined;
   const ledStates = useMemo(() => new Map(parts.filter(part => part.kind === "led").map(part => {
     if (result?.automaticFailures?.[part.id] === "led-burnt") return [part.id, "quemado"] as const;
     const measurement = result?.success ? result.components.find(component => component.componentId === part.id) : undefined;
@@ -727,7 +703,6 @@ export default function Playground({ courses }: { courses: Course[] }) {
     approximateImport: parts.some(part => part.photo) || wires.some(wire => wire.photoRoute),
     simulation: null,
   }), [parts, wires, directContacts]);
-  const assistantConnections = useMemo(() => [...wires.map(({ from, to }) => ({ from, to })), ...directContacts], [wires, directContacts]);
   const placed = useMemo<Placed[]>(() => parts.flatMap(part => {
     if (isBoard(part.kind)) return [{ spec: { ...specOfBoard(BOARDS[part.kind]), id: part.id }, x: part.x, y: part.y, rotation: part.rotation, glow: false } as Placed];
     try {
@@ -990,7 +965,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
             vertical: kind === "resistor" && vertical,
             photo: { board: board.id, x: localX, y, confidence, samType },
           };
-          next.push(mountImportedPart(part, board, width));
+          next.push(mountImportedPart(part, board));
         }
         const imported = Array.from(connections, ([key, { from, to, route, color }]) => ({
           id: `${boards[0].id}/${key}`,
@@ -1020,25 +995,6 @@ export default function Playground({ courses }: { courses: Course[] }) {
     }
   }
 
-  // Cambia el tipo de un componente importado y lo vuelve a encajar en los agujeros.
-  function retypeDetected(id: string, kind: Kind) {
-    const old = parts.find(part => part.id === id);
-    const board = old?.photo && parts.find(part => part.id === old.photo!.board);
-    if (!old?.photo || !board || old.kind === kind) return;
-    const rest = parts.filter(part => part.id !== id);
-    const fresh = mountImportedPart({
-      ...makePart(rest, kind, board.x + old.photo.x * BB_W, board.y + old.photo.y * BB_H, canvasWidth),
-      photo: { ...old.photo, corrected: true },
-    }, board, canvasWidth);
-    setCircuit(current => ({
-      ...current,
-      parts: [...current.parts.filter(part => part.id !== id), fresh],
-      wires: current.wires.filter(wire => wire.from.componentId !== id && wire.to.componentId !== id),
-    }));
-    setSelectedIds([fresh.id]);
-    setResult(null);
-    setMessage(`${id} ahora es ${specs[kind].name} (${fresh.id}).`);
-  }
   function connectTerminal(ref: TerminalRef) {
     setSelectedIds([ref.componentId]);
     setSelectedWireIds([]);
@@ -1465,10 +1421,6 @@ export default function Playground({ courses }: { courses: Course[] }) {
     const componentResult = result?.components.find(component => component.componentId === part.id);
     const active = part.kind === "dc-motor" ? Number(componentResult?.measurements?.rpm) > 0 : part.kind === "active-buzzer" ? Boolean(componentResult?.measurements?.active) : false;
     const scale = part.kind === "breadboard" ? 1 : COMPONENT_SCALE;
-    const wiredHoles = new Set([
-      ...wires.flatMap(wire => [wire.from, wire.to]).filter(end => end.componentId === part.id).map(end => end.terminalId),
-      ...directContacts.filter(contact => contact.to.componentId === part.id).map(contact => contact.to.terminalId),
-    ]);
     const isSelected = selectedIds.includes(part.id);
     const terminals = specs[part.kind].terminals;
     const angle = (part.rotation * 90) + (part.vertical ? 90 : 0);

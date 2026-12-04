@@ -5,7 +5,7 @@
   width: min(1200px, 100%);
   overflow-x: clip;
   margin: 0 auto;
-  padding: 0 48px 90px;
+  padding: 0 48px;
   color: var(--foreground);
 }
 
@@ -36,24 +36,8 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
   align-items: center;
-  padding: 64px 0 56px;
+  padding: 64px 0 0;
   text-align: left;
-}
-
-/* Cuadrícula técnica sutil y luz radial detrás del circuito 3D */
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: -40px -48px 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(48% 68% at 72% 48%, rgb(31 143 255 / 22%), transparent 72%),
-    linear-gradient(rgb(92 184 255 / 5%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(92 184 255 / 5%) 1px, transparent 1px);
-  background-size: 100% 100%, 34px 34px, 34px 34px;
-  -webkit-mask-image: radial-gradient(85% 80% at 58% 48%, #000 35%, transparent 95%);
-  mask-image: radial-gradient(85% 80% at 58% 48%, #000 35%, transparent 95%);
 }
 
 .hero-copy {
@@ -80,7 +64,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   gap: 8px;
   margin: 0 0 20px;
   padding: 6px 12px;
-  border: 1px solid rgb(31 143 255 / 35%);
+  border: 1px solid rgb(var(--brand-rgb) / 35%);
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -93,7 +77,6 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   height: 7px;
   border-radius: 50%;
   background: var(--accent-bright);
-  box-shadow: 0 0 8px var(--accent);
   animation: pulse-dot 2.4s ease-in-out infinite;
 }
 
@@ -126,7 +109,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 }
 
 .hero-accent {
-  color: #ff7a3d;
+  color: var(--brand);
 }
 
 .hero-lead {
@@ -183,11 +166,11 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   align-items: center;
   gap: 7px;
   padding: 5px 12px;
-  border: 1px solid rgb(255 122 61 / 40%);
+  border: 1px solid rgb(var(--brand-rgb) / 40%);
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface-2) 85%, transparent);
   backdrop-filter: blur(8px);
-  color: #ff7a3d;
+  color: var(--brand);
   font-family: var(--mono);
   font-size: var(--text-xs);
   white-space: nowrap;
@@ -196,7 +179,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 
 .hero-orbit-icon {
   display: inline-block;
-  color: #ff7a3d;
+  color: var(--brand);
 }
 
 @media (max-width: 780px) {
@@ -245,33 +228,33 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   padding: 0 20px;
   border-radius: 10px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: var(--text-base);
   font-weight: 600;
   text-decoration: none;
-  box-shadow: 0 8px 24px rgb(31 143 255 / 35%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
   transition: filter 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .cta-primary:hover {
   filter: brightness(1.1);
   transform: translateY(-2px);
-  box-shadow: 0 12px 32px rgb(31 143 255 / 50%);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
 }
 
-/* El botón principal de la portada va en naranja; el texto es oscuro porque el blanco no contrasta sobre él. */
+/* El botón principal de la portada va en el naranja de la marca; el texto es oscuro porque el blanco no contrasta sobre él. */
 .hero-ctas .cta-primary {
-  background: #ff7a3d;
+  background: var(--brand);
   color: #1a0d05;
-  box-shadow: 0 8px 24px rgb(255 122 61 / 35%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
 }
 
 .hero-ctas .cta-primary:hover {
-  box-shadow: 0 12px 32px rgb(255 122 61 / 50%);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
 }
 
 .hero-ctas .cta-primary:focus-visible {
-  outline-color: #ff7a3d;
+  outline-color: var(--brand);
 }
 
 .cta-secondary {
@@ -292,7 +275,6 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 .cta-secondary:hover {
   border-color: var(--accent);
   transform: translateY(-2px);
-  box-shadow: 0 0 16px rgb(31 143 255 / 20%);
 }
 
 .cta-primary:focus-visible,
@@ -305,7 +287,14 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 /* ---------- Ventanas del sitio ---------- */
 
 .features {
+  --accent-bright: #5cb8ff;
+  --accent-soft: rgb(31 143 255 / 14%);
   padding: 10px 0 54px;
+}
+
+[data-theme="light"] .features {
+  --accent-bright: #1f8fff;
+  --accent-soft: rgb(31 143 255 / 12%);
 }
 
 .features-grid {
@@ -314,7 +303,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   gap: 18px;
 }
 
-/* Cada tarjeta sube en 3D mientras entra en pantalla. Sin soporte de scroll-driven animations se muestra normal. */
+/* Cada tarjeta arranca invisible y aparece conforme se baja; la entrada está más abajo, tras las reglas de la tarjeta. */
 .feature-card {
   position: relative;
   overflow: hidden;
@@ -332,18 +321,44 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   transition: border-color 0.18s ease, box-shadow 0.18s ease, translate 0.18s ease;
 }
 
-@supports (animation-timeline: view()) {
-  .feature-card {
-    animation: card-rise linear both;
-    animation-timeline: view();
-    animation-range: entry 0% cover 40%;
+@media (prefers-reduced-motion: no-preference) {
+  /* Ligada al scroll: empieza con la tarjeta ya asomada y termina cerca del centro de la pantalla. */
+  @supports (animation-timeline: view()) {
+    .feature-card {
+      animation: card-fade linear both, card-move linear both;
+      animation-timeline: view(), view();
+      animation-range: entry 35% contain 10%, entry 35% cover 48%;
+    }
+  }
+
+  /* Sin soporte de scroll-driven animations entran por tiempo, una tras otra, cuando Reveal marca la rejilla. */
+  @supports not (animation-timeline: view()) {
+    .feature-card {
+      opacity: 0;
+    }
+
+    .is-visible > .feature-card {
+      animation: card-fade 0.5s ease both, card-move 0.8s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+    }
+
+    .is-visible > .feature-card:nth-child(2) { animation-delay: 0.12s; }
+    .is-visible > .feature-card:nth-child(3) { animation-delay: 0.24s; }
+    .is-visible > .feature-card:nth-child(4) { animation-delay: 0.36s; }
+  }
+}
+
+/* En dos columnas la tarjeta derecha se aclara un poco después que la izquierda; el movimiento es el mismo
+   para toda la fila, así las dos tarjetas quedan siempre alineadas. */
+@media (min-width: 761px) {
+  .feature-card:nth-child(even) {
+    animation-range: entry 70% contain 30%, entry 35% cover 48%;
   }
 }
 
 .feature-card:hover {
-  border-color: #ff7a3d;
+  border-color: var(--brand);
   translate: 0 -4px;
-  box-shadow: 0 0 0 1px rgb(255 122 61 / 18%), 0 16px 36px rgb(0 0 0 / 22%), 0 0 30px rgb(255 122 61 / 10%);
+  box-shadow: 0 16px 36px rgb(0 0 0 / 22%);
 }
 
 .feature-head {
@@ -360,10 +375,10 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   width: 40px;
   height: 40px;
   flex: none;
-  border: 1px solid rgb(255 122 61 / 35%);
+  border: 1px solid rgb(var(--brand-rgb) / 35%);
   border-radius: 11px;
   background: transparent;
-  color: #ff7a3d;
+  color: var(--brand);
 }
 
 .feature-card h3 {
@@ -386,7 +401,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   grid-row: 3;
   justify-self: start;
   margin-top: 2px;
-  color: var(--accent-ink);
+  color: var(--foreground);
   font-size: var(--text-sm);
   font-weight: 600;
   transition: translate 0.18s ease;
@@ -409,7 +424,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   height: 150px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: radial-gradient(ellipse 70% 80% at 50% 0%, rgb(31 143 255 / 14%), transparent 70%), var(--background);
+  background: var(--background);
   perspective: 500px;
   overflow: hidden;
 }
@@ -537,12 +552,11 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 .tutorial-step:nth-of-type(2) { animation-delay: .35s; }
 .tutorial-step:nth-of-type(3) { animation-delay: .7s; }
 .tutorial-check { stroke: var(--accent-bright); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw-in .8s ease-in-out infinite alternate; }
-.tutorial-part { fill: var(--surface-2); stroke: var(--accent-bright); stroke-width: 1.5; animation: tutorial-glow 2.4s ease-in-out infinite; }
+.tutorial-part { fill: var(--surface-2); stroke: var(--accent-bright); stroke-width: 1.5; }
 .tutorial-part:nth-of-type(2) { animation-delay: .35s; }
 .tutorial-part:nth-of-type(3) { animation-delay: .7s; }
 .tutorial-part:nth-of-type(4) { animation-delay: 1.05s; }
 @keyframes tutorial-pop { 0%, 65%, 100% { transform: scale(1); opacity: .72; } 18% { transform: scale(1.18); opacity: 1; } }
-@keyframes tutorial-glow { 0%, 65%, 100% { filter: none; } 18% { filter: drop-shadow(0 0 5px var(--accent-bright)); } }
 
 /* Fallos: un triángulo de alerta que se balancea en 3D y una grieta que se dibuja. */
 .fv-fault {
@@ -590,21 +604,6 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 
 /* ---------- Movimiento extra ---------- */
 
-/* Rejilla de puntos que se desplaza despacio detrás del hero. */
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: -60px -80px;
-  z-index: -1;
-  background-image: radial-gradient(var(--line-strong) 1px, transparent 1px);
-  background-size: 26px 26px;
-  -webkit-mask-image: radial-gradient(ellipse 55% 50% at 50% 40%, #000 20%, transparent 75%);
-  mask-image: radial-gradient(ellipse 55% 50% at 50% 40%, #000 20%, transparent 75%);
-  opacity: 0.6;
-  pointer-events: none;
-  animation: grid-drift 26s linear infinite;
-}
-
 /* Al pasar el cursor, el icono de cada ventana se vuelve a dibujar. */
 .feature-icon :is(path, rect) {
   stroke-dasharray: 1 1;
@@ -645,7 +644,6 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   height: 3px;
   width: calc(var(--p) * 100%);
   background: linear-gradient(90deg, var(--accent-bright), var(--accent));
-  box-shadow: 0 0 12px var(--accent);
 }
 
 .stage-head {
@@ -675,9 +673,15 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   to { opacity: 1; translate: 0 0; }
 }
 
-@keyframes card-rise {
-  from { opacity: 0; transform: perspective(900px) rotateX(24deg) translateY(70px) scale(0.96); }
-  to { opacity: 1; transform: none; }
+/* La entrada de las tarjetas va en dos animaciones: la opacidad se puede desfasar sin desalinear la fila. */
+@keyframes card-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes card-move {
+  from { transform: translateY(24px) scale(0.97); }
+  to { transform: none; }
 }
 
 @keyframes sim-draw {
@@ -716,11 +720,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 }
 
 @keyframes pulse-dot {
-  50% { opacity: 0.45; box-shadow: 0 0 2px var(--accent); }
-}
-
-@keyframes grid-drift {
-  to { background-position: 26px 26px; }
+  50% { opacity: 0.45; }
 }
 
 /* ---------- Responsivo ---------- */
@@ -743,7 +743,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 }
 
 @media (max-width: 760px) {
-  .landing { padding: 0 18px 70px; }
+  .landing { padding: 0 18px; }
 
   .hero {
     overflow: hidden;
@@ -762,8 +762,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 
 @media (prefers-reduced-motion: reduce) {
   .hero-copy > *,
-  .hw,
-  .feature-card {
+  .hw {
     animation: none;
     opacity: 1;
     transform: none;
@@ -784,8 +783,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   .fv-fault svg,
   .fault-crack,
   .feature-card:hover .feature-icon :is(path, rect),
-  .hero-badge-dot,
-  .hero::before {
+  .hero-badge-dot {
     animation: none;
   }
 
@@ -849,7 +847,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   row-gap: 4px;
   align-items: center;
   padding: 16px 18px;
-  border: 1px solid color-mix(in srgb, #ff7a3d calc(var(--on) * 100%), var(--line));
+  border: 1px solid color-mix(in srgb, var(--brand) calc(var(--on) * 100%), var(--line));
   border-radius: 14px;
   background: var(--surface);
   opacity: calc(0.4 + var(--on) * 0.6);
@@ -867,7 +865,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: color-mix(in srgb, #ff7a3d calc(var(--on) * 100%), var(--surface-3));
+  background: color-mix(in srgb, var(--brand) calc(var(--on) * 100%), var(--surface-3));
   color: #fff;
   font-family: var(--font-geist-mono), monospace;
   font-size: 14px;
@@ -1018,7 +1016,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 }
 
 .how-sim-base {
-  fill: var(--accent);
+  fill: var(--brand);
 }
 
 .how-sim-on {
@@ -1034,6 +1032,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 }
 
 .how-sim-off-text {
+  fill: #1a0d05;
   opacity: calc(1 - var(--sim));
 }
 
@@ -1226,11 +1225,18 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 
 /* Fases segun --p: 0 a .70 la camara se acerca al LED, .72 a 1 aparece la invitacion. */
 .cta-stage {
+  --cta-blue: #1f8fff;
+  --cta-blue-bright: #5cb8ff;
   height: 280vh;
   --z: clamp(0, calc(var(--p) / 0.7), 1);
   --ze: calc(1 - pow(1 - var(--z), 2));
   --fin: clamp(0, calc((var(--p) - 0.72) * 5), 1);
   --ttl: clamp(0, calc(1 - var(--p) * 4), 1);
+}
+
+[data-theme="light"] .cta-stage {
+  --cta-blue: #0b6fdd;
+  --cta-blue-bright: #1f8fff;
 }
 
 .cta-sticky {
@@ -1288,16 +1294,16 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 
 .cta-pulse {
   fill: none;
-  stroke: var(--accent-bright);
+  stroke: var(--cta-blue-bright);
   stroke-width: 3.5;
   stroke-linecap: round;
   stroke-dasharray: 0.07 1;
   animation: cta-pulse 3.2s linear infinite;
 }
 
-/* Pulsos que entran al chip (dirección invertida sobre la pista) van en naranja. */
+/* Pulsos que entran al chip (dirección invertida sobre la pista) van en el naranja de la marca. */
 .cta-pulse-in {
-  stroke: #ff7a3d;
+  stroke: var(--brand);
 }
 
 .cta-pin rect {
@@ -1306,7 +1312,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 
 .cta-chip-ring {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--cta-blue);
   stroke-width: 6;
   opacity: 0.35;
   transform-box: fill-box;
@@ -1316,20 +1322,20 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 
 .cta-chip-body {
   fill: var(--surface-3);
-  stroke: var(--accent);
+  stroke: var(--cta-blue);
   stroke-width: 2.5;
 }
 
 .cta-chip-die {
   fill: var(--surface-2);
-  stroke: var(--accent-bright);
+  stroke: var(--cta-blue-bright);
   stroke-width: 1.5;
   opacity: 0.8;
 }
 
 .cta-wave {
   fill: none;
-  stroke: var(--accent-bright);
+  stroke: var(--cta-blue-bright);
   stroke-width: 3;
   stroke-linecap: round;
   stroke-dasharray: 14 10;
@@ -1344,7 +1350,7 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
 }
 
 .cta-chip-dot {
-  fill: var(--accent-bright);
+  fill: var(--cta-blue-bright);
 }
 
 @keyframes cta-pulse {
@@ -1429,17 +1435,17 @@ body:has(.x3d-boot, .x3d:not([data-phase="leaving"])) :is(.hero-copy > *, .hw > 
   min-height: 54px;
   padding: 0 30px;
   font-size: 17px;
-  background: #ff7a3d;
+  background: var(--brand);
   color: #1a0d05;
-  box-shadow: 0 8px 24px rgb(255 122 61 / 35%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
 }
 
 .cta-final-copy .cta-primary:hover {
-  box-shadow: 0 12px 32px rgb(255 122 61 / 50%);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
 }
 
 .cta-final-copy .cta-primary:focus-visible {
-  outline-color: #ff7a3d;
+  outline-color: var(--brand);
 }
 
 /* Sin scroll animado (movil o movimiento reducido): se muestra el cierre ya terminado, sin acercamiento. */

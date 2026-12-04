@@ -3,7 +3,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 // Marca el bloque como visible cuando entra al viewport; el CSS hace la transición.
-export function Reveal({ children }: { children: ReactNode }) {
+// Con otra className el bloque no se desvanece: solo recibe is-visible para que el CSS anime a sus hijos.
+export function Reveal({ children, className = "reveal" }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -23,7 +24,7 @@ export function Reveal({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div ref={ref} className="reveal">
+    <div ref={ref} className={className}>
       {children}
     </div>
   );

@@ -112,11 +112,11 @@
 
 .x3d-skip:hover {
   color: #e6edf9;
-  border-color: rgb(92 184 255 / 55%);
+  border-color: rgb(var(--brand-rgb) / 55%);
 }
 
 .x3d-skip:focus-visible {
-  outline: 3px solid #5cb8ff;
+  outline: 3px solid var(--brand);
   outline-offset: 2px;
 }
 
@@ -126,7 +126,7 @@
   border-radius: 4px;
   font: inherit;
   font-size: 0.65rem;
-  color: #5cb8ff;
+  color: var(--brand);
 }
 
 @media (max-width: 520px) {

@@ -1,11 +1,11 @@
-/* En el negro y azul eléctrico del playground; el tema lo decide [data-theme] en <html>. */
+/* En el negro y naranja del playground; el tema lo decide [data-theme] en <html>. */
 .iso.sim-gallery {
   --anatomy-page: #05070c; --anatomy-card: #0a0e17; --anatomy-text: #8392ad; --anatomy-strong: #e6edf9; --anatomy-muted: #5d6b86;
   --anatomy-paper: #0a0e17; --anatomy-face: #0e1420; --anatomy-top: #111827;
   --anatomy-shade-0: #070a11; --anatomy-shade-1: #090d15; --anatomy-shade-2: #0b101a; --anatomy-shade-3: #0d131f;
   --anatomy-lit-top: #16203a; --anatomy-lit-shade: #0f172a;
-  --anatomy-hi: #c9d3e6; --anatomy-mid: #3a4a66; --anatomy-lo: #283650; --anatomy-faint: #1a2335; --anatomy-lit: #5cb8ff;
-  --anatomy-halo: #02040a; --anatomy-halo-opacity: .9; --anatomy-dot: #5cb8ff;
+  --anatomy-hi: #c9d3e6; --anatomy-mid: #3a4a66; --anatomy-lo: #283650; --anatomy-faint: #1a2335; --anatomy-lit: var(--accent); --anatomy-lit-text: #5cb8ff;
+  --anatomy-halo: #02040a; --anatomy-halo-opacity: .9; --anatomy-dot: var(--anatomy-lit);
   --anatomy-red: #ff6b75; --anatomy-green: #4fd8a0; --anatomy-blue: #1f8fff;
   color-scheme: dark;
 }
@@ -15,8 +15,8 @@
   --anatomy-paper: #ffffff; --anatomy-face: #f3f6fc; --anatomy-top: #eef2fa;
   --anatomy-shade-0: #d9e0ee; --anatomy-shade-1: #e2e8f3; --anatomy-shade-2: #eaeff7; --anatomy-shade-3: #f1f4fa;
   --anatomy-lit-top: #ffffff; --anatomy-lit-shade: #e8eefb;
-  --anatomy-hi: #1c2a44; --anatomy-mid: #8294b4; --anatomy-lo: #aebdd6; --anatomy-faint: #d2dcec; --anatomy-lit: #0b6fdd;
-  --anatomy-halo: #90a0bd; --anatomy-halo-opacity: .3; --anatomy-dot: #0b6fdd;
+  --anatomy-hi: #1c2a44; --anatomy-mid: #8294b4; --anatomy-lo: #aebdd6; --anatomy-faint: #d2dcec; --anatomy-lit-text: #0b6fdd;
+  --anatomy-halo: #90a0bd; --anatomy-halo-opacity: .3;
   --anatomy-red: #e5484d; --anatomy-green: #188f5e; --anatomy-blue: #0b6fdd;
   color-scheme: light;
 }
@@ -315,21 +315,21 @@
   padding: 4px 10px;
   border: 1px solid var(--anatomy-lo);
   border-radius: 999px;
-  color: var(--anatomy-lit);
+  background: #0a0e17;
+  color: #fff;
   font-family: var(--anatomy-mono);
   font-size: var(--text-xs);
   text-decoration: none;
 }
 
 .sim-ficha-link:hover {
-  color: var(--anatomy-strong);
-  border-color: currentColor;
+  border-color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .sim-ficha-link:focus-visible {
-  outline: 2px solid var(--anatomy-lit);
+  outline: 2px solid var(--anatomy-strong);
   outline-offset: 2px;
 }
 
@@ -448,7 +448,7 @@
 }
 
 [data-terminal][data-on] .iso-face-text {
-  fill: var(--anatomy-lit);
+  fill: var(--anatomy-lit-text);
 }
 
 /* Colour is the subject here: resistor bands encode the value, the LED its colour. */
@@ -499,25 +499,11 @@
   }
 }
 
-/* Halo azul tenue que sigue al cursor sobre cada placa; SpotlightTracker escribe --mx/--my (ver site.css). */
+/* Al pasar el cursor, la placa se resalta con un borde; sin el halo que sigue al puntero en el resto del sitio. */
 .sim-gallery .iso-plate {
   transition: box-shadow 0.18s ease;
 }
 
-.sim-gallery .iso-plate::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgb(31 143 255 / 16%), transparent 70%);
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  pointer-events: none;
-}
-
 .sim-gallery .iso-plate:hover {
-  box-shadow: 0 0 0 1px var(--accent), 0 16px 36px rgb(0 0 0 / 22%), 0 0 30px rgb(31 143 255 / 10%);
-}
-
-.sim-gallery .iso-plate:hover::before {
-  opacity: 1;
+  box-shadow: 0 0 0 1px var(--accent), 0 16px 36px rgb(0 0 0 / 22%);
 }

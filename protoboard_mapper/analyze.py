@@ -22,6 +22,8 @@ MODEL_DIR = ROOT / "models"
 MODEL_ID = "IDEA-Research/grounding-dino-tiny"
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 BOARD_LABEL = "breadboard"
+ARDUINO_LABEL = "arduino uno"
+ARDUINO_MIN_SCORE = 0.42
 PROMPTS = [
     "solderless breadboard",
     "axial resistor with colored bands",
@@ -52,6 +54,8 @@ DETAIL_PROMPTS = [
 LABELS = {
     "solderless breadboard": BOARD_LABEL,
     "breadboard": BOARD_LABEL,
+    "arduino uno": ARDUINO_LABEL,
+    "arduino uno circuit board": ARDUINO_LABEL,
     "resistor": "resistor",
     "bands": "resistor",
     "led": "led",
@@ -122,6 +126,11 @@ def detect_board_corners(
     x1, y1, x2, y2 = board_box
     box_width = max(1, x2 - x1)
     box_height = max(1, y2 - y1)
+    if box_height > box_width:
+        corners = detect_board_corners(
+            cv2.transpose(image_rgb), (y1, x1, y2, x2),
+        )
+        return order_corners(corners[:, ::-1])
     pad_x = max(12, int(box_width * 0.12))
     pad_y = max(12, int(box_height * 0.12))
     left = max(0, int(x1) - pad_x)
@@ -198,7 +207,7 @@ def detect_board_corners(
         # blends into the background. Check for a long stripe at each end of the box.
         sat = hsv[:, :, 1]
         hue = hsv[:, :, 0]
-        rail_ink = ((sat >= 120) & ((hue <= 10) | (hue >= 165) | ((hue >= 88) & (hue <= 130))))
+        rail_ink = ((sat >= 50) & ((hue <= 10) | (hue >= 165) | ((hue >= 88) & (hue <= 130))))
         lines = cv2.HoughLinesP(
             rail_ink.astype(np.uint8), 1, np.pi / 360, max(1, int(box_width * 0.25)),
             minLineLength=int(box_width * 0.60), maxLineGap=int(box_width * 0.10),
@@ -289,24 +298,143 @@ def rectify_board(image_rgb: np.ndarray, corners: np.ndarray, aspect_ratio: floa
     return Image.fromarray(rectified), transform
 
 
-def find_board_on_light_background(image_rgb: np.ndarray, aspect_ratio: float) -> np.ndarray | None:
+def has_terminal_grid(image_rgb: np.ndarray, corners: np.ndarray, aspect_ratio: float) -> bool:
+    rectified, _ = rectify_board(image_rgb, corners, aspect_ratio)
+    value = np.asarray(rectified).max(axis=2)
+    points = hole_centers(value, value.shape[1] * 0.03)
+    height, width = value.shape
+    # Require small dark holes distributed across both banks and both ends.
+    for left, right in ((0.08, 0.5), (0.5, 0.92)):
+        for top, bottom in ((0.17, 0.47), (0.53, 0.83)):
+            region = points[(points[:, 0] >= left * width) & (points[:, 0] < right * width)
+                            & (points[:, 1] >= top * height) & (points[:, 1] < bottom * height)]
+            if len(region) < 18:
+                return False
+    return True
+
+
+def has_pcb_surface(crop: np.ndarray, coverage: float) -> bool:
+    if crop.size == 0:
+        return False
+    scaled = cv2.resize(crop, (96, 96), interpolation=cv2.INTER_AREA)
+    hsv = cv2.cvtColor(scaled, cv2.COLOR_RGB2HSV)
+    pcb = cv2.inRange(hsv, (48, 85, 38), (135, 255, 255))
+    pcb = cv2.morphologyEx(pcb, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    _, _, regions, _ = cv2.connectedComponentsWithStats(pcb)
+    return bool(np.any(regions[1:, cv2.CC_STAT_AREA] >= pcb.size * coverage))
+
+
+def is_arduino_detection(
+    item: Detection, image_rgb: np.ndarray, board_corners: np.ndarray | None, aspect_ratio: float,
+) -> bool:
+    if item.label != ARDUINO_LABEL or item.score < ARDUINO_MIN_SCORE:
+        return False
+    x1, y1, x2, y2 = item.box
+    short, long = sorted((x2 - x1, y2 - y1))
+    if short < min(image_rgb.shape[:2]) * 0.15 or long > short * 2.6:
+        return False
+    bounds = np.float32([[x1, y1], [x2, y1], [x2, y2], [x1, y2]])
+    if board_corners is not None:
+        intersection, _ = cv2.intersectConvexConvex(bounds, board_corners)
+        if intersection > (x2 - x1) * (y2 - y1) * 0.25:
+            return False
+    left, top = max(0, round(x1)), max(0, round(y1))
+    right, bottom = min(image_rgb.shape[1], round(x2)), min(image_rgb.shape[0], round(y2))
+    crop = image_rgb[top:bottom, left:right]
+    # A label alone is insufficient. Look for a continuous patch of PCB
+    # solder mask, excluding the thin blue rail marks printed on protoboards.
+    if not has_pcb_surface(crop, 0.10):
+        return False
+    # Grounding DINO may name a protoboard Arduino even at a high score.
+    return not has_terminal_grid(image_rgb, bounds, aspect_ratio)
+
+
+def refine_wide_board_with_rails(
+    image_rgb: np.ndarray, corners: np.ndarray, aspect_ratio: float,
+) -> np.ndarray | None:
+    rectified, transform = rectify_board(image_rgb, corners, aspect_ratio)
+    hue, saturation, value = cv2.split(cv2.cvtColor(np.asarray(rectified), cv2.COLOR_RGB2HSV))
+    height, width = hue.shape
+    red = (saturation >= 65) & (value >= 100) & ((hue <= 12) | (hue >= 165))
+    blue = (saturation >= 60) & (value >= 90) & (hue >= 85) & (hue <= 132)
+    edges = []
+    for mask, upper in ((red, True), (blue, False)):
+        region = mask.copy()
+        if upper:
+            region[height // 4:] = False
+        else:
+            region[:height * 3 // 4] = False
+        lines = cv2.HoughLinesP(region.astype(np.uint8), 1, np.pi / 360, width // 6,
+                                minLineLength=width // 2, maxLineGap=width // 10)
+        if lines is None or not lines.size:
+            return None
+        x1, y1, x2, y2 = map(int, max(lines.reshape(-1, 4), key=lambda line: abs(line[2] - line[0])))
+        if abs(x2 - x1) < width // 2 or abs(y2 - y1) > abs(x2 - x1) * 0.2:
+            return None
+        slope = (y2 - y1) / (x2 - x1)
+        margin = height * (-0.02 if upper else 0.025)
+        edges.append([y1 + slope * (x - x1) + margin for x in (0, width - 1)])
+    top, bottom = edges
+    if min(b - t for t, b in zip(top, bottom)) < height * 0.62:
+        return None
+    mapped = np.float32([[0, top[0]], [width - 1, top[1]], [width - 1, bottom[1]], [0, bottom[0]]])
+    candidate = order_corners(cv2.perspectiveTransform(mapped[None, :, :], np.linalg.inv(transform))[0])
+    corrected, _ = rectify_board(image_rgb, candidate, aspect_ratio)
+    if wide_terminal_grid(np.asarray(corrected).max(axis=2)) is not None:
+        return candidate
+    return None
+
+
+def recover_board_from_detection(
+    image_rgb: np.ndarray, detection: Detection, aspect_ratio: float,
+) -> np.ndarray | None:
+    x1, y1, x2, y2 = detection.box
+    bounds = np.array([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], dtype=np.float32)
+    try:
+        corners = detect_board_corners(image_rgb, detection.box)
+    except ValueError:
+        corners = None
+    fallback = None
+    for candidate in (corners, bounds):
+        if candidate is not None and has_terminal_grid(image_rgb, candidate, aspect_ratio):
+            # The detected outline can include a light patch of background.
+            # Keep the rail fit near the detector's region on the long axis.
+            axis = int(y2 - y1 > x2 - x1)
+            rail_corners = candidate.copy()
+            rail_corners[:, axis] = np.clip(rail_corners[:, axis], bounds[0, axis], bounds[2, axis])
+            refined = refine_wide_board_with_rails(image_rgb, rail_corners, aspect_ratio)
+            if refined is not None:
+                return refined
+            if fallback is None:
+                fallback = candidate
+    return fallback
+
+
+def find_board_by_contours(image_rgb: np.ndarray, aspect_ratio: float) -> np.ndarray | None:
     gray = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2GRAY)
     height, width = gray.shape
     background = np.median(np.concatenate((gray[:, 0], gray[:, -1], gray[0], gray[-1])))
-    if background < 190:
-        return None
-    foreground = (gray <= background - 12).astype(np.uint8)
     size = max(3, (min(height, width) // 55) | 1)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
-    foreground = cv2.morphologyEx(foreground, cv2.MORPH_CLOSE, kernel)
-    foreground = cv2.morphologyEx(foreground, cv2.MORPH_OPEN, kernel)
-    contours, _ = cv2.findContours(foreground, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    saturation = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2HSV)[:, :, 1]
+    masks = [(gray >= level) & (saturation < 100) for level in (150, 185, 215)]
+    if background >= 190:
+        masks.insert(0, gray <= background - 12)
+    contours = []
+    for mask in masks:
+        foreground = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE, kernel)
+        foreground = cv2.morphologyEx(foreground, cv2.MORPH_OPEN, kernel)
+        outlines, _ = cv2.findContours(foreground, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contours.extend(outlines)
     for contour in sorted(contours, key=cv2.contourArea, reverse=True):
-        if cv2.contourArea(contour) < height * width * 0.08:
+        area = cv2.contourArea(contour)
+        if area < height * width * 0.04:
             break
+        if area >= height * width * 0.90:
+            continue
         rectangle = cv2.minAreaRect(contour)
         short, long = sorted(rectangle[1])
-        if short == 0 or not 1.25 <= long / short <= 2.6:
+        if short == 0 or not 1.25 <= long / short <= 3.8 or area < 0.65 * short * long:
             continue
         hull = cv2.convexHull(contour)
         polygon = cv2.approxPolyDP(hull, 0.025 * cv2.arcLength(hull, True), True)
@@ -314,7 +442,7 @@ def find_board_on_light_background(image_rgb: np.ndarray, aspect_ratio: float) -
         rectified, _ = rectify_board(image_rgb, corners, aspect_ratio)
         hue, saturation, value = cv2.split(cv2.cvtColor(np.asarray(rectified), cv2.COLOR_RGB2HSV))
         board_height, board_width = hue.shape
-        colored = (saturation >= 75) & ((hue < 11) | (hue >= 165) | ((hue >= 84) & (hue < 137)))
+        colored = (saturation >= 45) & ((hue < 11) | (hue >= 165) | ((hue >= 84) & (hue < 137)))
         # Require rail markings on both sides and a dense array of small dark holes.
         rail_kernel = np.ones((1, board_width // 8), np.uint8)
         rail_regions = (colored[:board_height // 4], colored[-board_height // 4:])
@@ -416,10 +544,18 @@ def detect_objects(
     threshold: float,
     *,
     detail: bool = False,
+    arduino_only: bool = False,
+    board_only: bool = False,
 ) -> list[Detection]:
     options = {"size": {"shortest_edge": 480, "longest_edge": 800}} if detail else {}
+    if arduino_only:
+        prompts = ["Arduino Uno"]
+    elif board_only:
+        prompts = ["solderless breadboard"]
+    else:
+        prompts = DETAIL_PROMPTS if detail else PROMPTS
     inputs = processor(
-        images=image, text=[DETAIL_PROMPTS if detail else PROMPTS], return_tensors="pt", **options,
+        images=image, text=[prompts], return_tensors="pt", **options,
     ).to(device)
     with torch.inference_mode():
         outputs = model(**inputs)
@@ -457,6 +593,8 @@ def detect_objects(
         if class_name is None:
             continue
         candidate = Detection(class_name, float(score), coordinates)
+        if class_name == ARDUINO_LABEL and candidate.score < max(threshold, ARDUINO_MIN_SCORE):
+            continue
         if not detail and class_name == "switch" and detail_label(
             str(label), hsv, coordinates, candidate.score, threshold,
         ) is None:
@@ -475,6 +613,34 @@ def detect_objects(
     resistors = [item for item in detections if item.label == "resistor"]
     detections = [item for item in detections if item.label != "resistor" or not is_resistor_group(item, resistors)]
     return remove_duplicate_boxes(detections) + wires
+
+
+def detect_external_arduinos(
+    image: Image.Image, corners: np.ndarray, processor: Any, model: Any,
+    device: torch.device, threshold: float,
+) -> list[Detection]:
+    left, top = np.floor(corners.min(axis=0)).astype(int)
+    right, bottom = np.ceil(corners.max(axis=0)).astype(int)
+    # Search around the calibrated board, where a connected controller can
+    # occupy much more of a crop than it does of the full image.
+    pad_x = round((right - left) * 0.2)
+    pad_y = round((bottom - top) * 0.15)
+    x1, x2 = max(0, left - pad_x), min(image.width, right + pad_x)
+    y1, y2 = max(0, top - pad_y), min(image.height, bottom + pad_y)
+    regions = [(0, y1, left, y2), (right, y1, image.width, y2),
+               (x1, 0, x2, top), (x1, bottom, x2, image.height)]
+    found = []
+    for x, y, end_x, end_y in regions:
+        if min(end_x - x, end_y - y) < min(image.size) * 0.19:
+            continue
+        crop = image.crop((int(x), int(y), int(end_x), int(end_y)))
+        if not has_pcb_surface(np.asarray(crop), 0.035):
+            continue
+        for item in detect_objects(crop, processor, model, device, threshold, arduino_only=True):
+            if item.label == ARDUINO_LABEL and item.score >= max(threshold, ARDUINO_MIN_SCORE):
+                x1, y1, x2, y2 = item.box
+                found.append(Detection(item.label, item.score, (x1 + x, y1 + y, x2 + x, y2 + y)))
+    return remove_duplicate_boxes(found)
 
 
 def detail_label(
@@ -633,6 +799,25 @@ def detect_pin_headers(image: Image.Image) -> list[Detection]:
         ):
             headers.append(Detection("pin header", 1.0, (float(x), float(y), float(x + width), float(y + height))))
     return headers
+
+
+def detect_dip_packages(image: Image.Image, pitch: float) -> list[Detection]:
+    value = np.asarray(image).max(axis=2)
+    height, width = value.shape
+    # The long body of a DIP straddles the central channel. Opening removes
+    # isolated holes and narrow wires before measuring the body's silhouette.
+    kernel = np.ones((max(3, round(pitch * 0.8)), max(3, round(pitch * 1.4))), np.uint8)
+    dark = cv2.morphologyEx((value < 88).astype(np.uint8), cv2.MORPH_OPEN, kernel)
+    dark = cv2.morphologyEx(dark, cv2.MORPH_CLOSE, np.ones((1, round(pitch * 2) | 1), np.uint8))
+    _, _, bodies, _ = cv2.connectedComponentsWithStats(dark)
+    return [
+        Detection("integrated circuit", 1.0, (float(x), float(y), float(x + w), float(y + h)))
+        for x, y, w, h, area in bodies[1:]
+        if w >= pitch * 6 and w <= width * 0.46
+        and 2.8 * h <= w <= 10 * h and h >= pitch * 0.8
+        and height * 0.36 <= y + h / 2 <= height * 0.64
+        and area >= w * h * 0.66
+    ]
 
 
 def trace_wire(mask: np.ndarray) -> list[tuple[int, int]]:
@@ -851,7 +1036,9 @@ def wide_rail_bridges(rgb: np.ndarray, columns: np.ndarray, padding: int = 0) ->
     return bridges
 
 
-def wide_board_holes(value: np.ndarray, grid: tuple[np.ndarray, float]) -> dict[str, np.ndarray]:
+def wide_board_holes(
+    value: np.ndarray, grid: tuple[np.ndarray, float], rails: dict[str, np.ndarray] | None = None,
+) -> dict[str, np.ndarray]:
     columns, slope = grid
     pitch = float(np.median(np.diff(columns)))
     height, width = value.shape
@@ -861,7 +1048,16 @@ def wide_board_holes(value: np.ndarray, grid: tuple[np.ndarray, float]) -> dict[
     points = points[valid]
     flat_y = points[:, 1] - slope * (points[:, 0] - width / 2)
     holes = {}
-    for names, lower, upper in (("abcde", 0.21, 0.50), ("fghij", 0.50, 0.79)):
+    rail_levels = {}
+    if rails:
+        for side in ("top", "bottom"):
+            levels = [y - slope * (x - width / 2) for name, (x, y) in rails.items() if name.startswith(side)]
+            if levels:
+                rail_levels[side] = (max(levels) if side == "top" else min(levels)) / height
+    top = rail_levels.get("top", 0.21 - pitch / height) + pitch / height
+    bottom = rail_levels.get("bottom", 0.79 + pitch / height) - pitch / height
+    middle = (top + bottom) / 2 if len(rail_levels) == 2 else 0.5
+    for names, lower, upper in (("abcde", top, middle), ("fghij", middle, bottom)):
         counts = np.bincount(np.rint(flat_y).astype(int).clip(0, height - 1), minlength=height)
         scores = np.convolve(counts, np.ones(7), mode="same")
         scores[:round(height * lower)] = scores[round(height * upper):] = 0
@@ -879,6 +1075,78 @@ def wide_board_holes(value: np.ndarray, grid: tuple[np.ndarray, float]) -> dict[
             level = float(np.median(flat_y[np.abs(flat_y - row) <= 4]))
             for column, x in enumerate(columns, 1):
                 holes[f"{name}{column}"] = np.array([x, level + slope * (x - width / 2)])
+    return holes
+
+
+def calibrate_wide_rail_holes(hsv: np.ndarray, grid: tuple[np.ndarray, float]) -> dict[str, np.ndarray]:
+    columns, slope = grid
+    hue, saturation, value = cv2.split(hsv)
+    height, width = value.shape
+    pitch = float(np.median(np.diff(columns)))
+    nodes = hole_centers(value, width * 0.03)
+    levels = nodes[:, 1] - slope * (nodes[:, 0] - width / 2)
+    colored = saturation >= 65
+    ink = {
+        "+": colored & ((hue <= 12) | (hue >= 165)),
+        "-": colored & ((hue >= 85) & (hue <= 137)),
+    }
+    holes = {}
+    for side, start, end in (("top", 0, round(height * 0.4)), ("bottom", round(height * 0.7), height)):
+        stripes = {}
+        for sign, mask in ink.items():
+            lines = cv2.HoughLinesP(mask[start:end].astype(np.uint8), 1, np.pi / 360, width // 8,
+                                    minLineLength=width // 4, maxLineGap=width // 12)
+            if lines is None:
+                continue
+            horizontal = [(abs(bx - ax), (ax + bx) / 2, start + (ay + by) / 2)
+                          for ax, ay, bx, by in lines.reshape(-1, 4)
+                          if abs(by - ay) <= abs(bx - ax) * 0.08]
+            if horizontal:
+                length, sx, sy = max(horizontal)
+                stripes[sign] = (length, sy - slope * (sx - width / 2))
+        if not stripes:
+            continue
+        stripe_levels = [level for _, level in stripes.values()]
+        if len(stripes) == 2:
+            start = max(start, round(min(stripe_levels) - height * 0.018))
+            end = min(end, round(max(stripe_levels) + height * 0.018))
+        else:
+            stripe_level = stripe_levels[0]
+            radius = round(height * 0.095)
+            before = (max(start, round(stripe_level) - radius), round(stripe_level) - 3)
+            after = (round(stripe_level) + 3, min(end, round(stripe_level) + radius))
+            strongest = []
+            for lower, upper in (before, after):
+                row_levels = levels[(levels >= lower) & (levels < upper)]
+                if len(row_levels) >= 16 and np.ptp(row_levels) >= pitch:
+                    strongest.append((len(row_levels), lower, upper))
+            if not strongest:
+                continue
+            _, start, end = max(strongest)
+        rows = []
+        counts = np.bincount(np.rint(levels).astype(int).clip(0, height - 1), minlength=height)
+        support = np.convolve(counts, np.ones(7), mode="same")
+        support[:start] = support[end:] = 0
+        for _ in range(2):
+            level = int(support.argmax())
+            nearby = nodes[np.abs(levels - level) <= 4]
+            if len(nearby) < 8 or np.ptp(nearby[:, 0]) < width * 0.35:
+                break
+            row_slope, intercept = np.polyfit(nearby[:, 0], nearby[:, 1], 1)
+            rows.append((row_slope, intercept, nearby))
+            radius = round(pitch * 0.82)
+            support[max(0, level - radius):level + radius + 1] = 0
+        if len(rows) != 2:
+            continue
+        primary = max(stripes, key=stripes.get)
+        _, stripe_level = stripes[primary]
+        closest = min(range(2), key=lambda i: abs(stripe_level - (rows[i][0] * width / 2 + rows[i][1])))
+        for sign, index in ((primary, closest), ("-" if primary == "+" else "+", 1 - closest)):
+            row_slope, intercept, nearby = rows[index]
+            nearest = np.abs(nearby[:, 0, None] - columns).argmin(axis=1)
+            offset = np.median(nearby[:, 0] - columns[nearest])
+            for column, x in enumerate(columns + offset, 1):
+                holes[f"{side}{sign}{column}"] = np.array([x, row_slope * x + intercept])
     return holes
 
 
@@ -1017,6 +1285,20 @@ def calibrate_terminal_holes(value: np.ndarray, rails: dict[str, np.ndarray]) ->
             for column, physical_column in enumerate(columns, 1):
                 x = origin + dx * physical_column
                 holes[f"{name}{column}"] = np.array([x, slope * x + intercept])
+        observed_rows = [index for index, row in enumerate(rows) if row in fits]
+        for first, last in zip(observed_rows, observed_rows[1:]):
+            if last - first < 2:
+                continue
+            start = np.array([holes[f"{rows[first]}{column}"] for column in range(1, 31)])
+            end = np.array([holes[f"{rows[last]}{column}"] for column in range(1, 31)])
+            step = (end - start) / (last - first)
+            if not pitch * 0.55 <= np.median(step[:, 1]) <= pitch * 1.25:
+                continue
+            if np.median(np.abs(step[:, 0])) > pitch * 0.3:
+                continue
+            for index in range(first + 1, last):
+                for column, point in enumerate(start + (index - first) * step, 1):
+                    holes[f"{rows[index]}{column}"] = point
     return holes
 
 
@@ -1093,18 +1375,51 @@ def align_short_rail_pair(wires, holes, pitch, width, height):
     second["fromHole"] = f"{rail}{terminal_columns[1]}"
 
 
-def detect_wires(image: Image.Image, headers: list[Detection], grid: tuple[np.ndarray, float] | None = None) -> list[dict[str, Any]]:
+def calibrated_holes(hsv: np.ndarray, grid: tuple[np.ndarray, float] | None) -> dict[str, np.ndarray]:
+    if grid:
+        holes = calibrate_wide_rail_holes(hsv, grid)
+        holes.update(wide_board_holes(hsv[:, :, 2], grid, holes))
+    else:
+        holes = calibrate_rail_holes(hsv)
+        holes.update(calibrate_terminal_holes(hsv[:, :, 2], holes))
+    return holes
+
+
+def wiring_evidence(wires: list[dict[str, Any]]) -> tuple[int, int]:
+    pairs = {
+        tuple(sorted((wire["fromHole"], wire["toHole"])))
+        for wire in wires
+        if wire["fromHole"] and wire["toHole"] and wire["fromHole"] != wire["toHole"]
+    }
+    rail_jumpers = sum(
+        a.startswith(("top", "bottom")) != b.startswith(("top", "bottom")) for a, b in pairs
+    )
+    return len(pairs), rail_jumpers
+
+
+def improves_wiring(previous: tuple[int, int], candidate: tuple[int, int]) -> bool:
+    total, rail_jumpers = candidate
+    old_total, old_rail_jumpers = previous
+    # Rectification can change marginal matches by one. Require corroboration
+    # before replacing the calibration used for the entire imported circuit.
+    return (
+        total >= old_total and rail_jumpers >= old_rail_jumpers
+        and (total - old_total + rail_jumpers - old_rail_jumpers >= 2)
+    )
+
+
+def detect_wires(
+    image: Image.Image, headers: list[Detection], grid: tuple[np.ndarray, float] | None = None,
+    holes: dict[str, np.ndarray] | None = None,
+) -> list[dict[str, Any]]:
     rgb = np.asarray(image)
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     hue, saturation, value = cv2.split(hsv)
     height, width = hue.shape
     pitch = width * 0.03
     hole_pitch = float(np.median(np.diff(grid[0]))) if grid else pitch
-    if grid:
-        holes = wide_board_holes(value, grid)
-    else:
-        holes = calibrate_rail_holes(hsv)
-        holes.update(calibrate_terminal_holes(value, holes))
+    if holes is None:
+        holes = calibrated_holes(hsv, grid)
     colored = (saturation >= 125) & (value >= 75)
     masks = [
         (((saturation >= 85) & (value >= 75)) & ((hue < 11) | (hue >= 165)), True),
@@ -1172,14 +1487,22 @@ def detect_wires(image: Image.Image, headers: list[Detection], grid: tuple[np.nd
                 ]
                 color = "#" + "".join(f"{int(channel):02x}" for channel in np.median(rgb[y:y + h, x:x + w][region], axis=0))
                 step = min(10, len(path) - 1)
+                tips = [
+                    (np.array([tip[1] + x, tip[0] + y]), np.array([inner[1] + x, inner[0] + y]))
+                    for tip, inner in ((path[0], path[step]), (path[-1], path[-step - 1]))
+                ]
                 ends = []
-                for tip, inner in ((path[0], path[step]), (path[-1], path[-step - 1])):
-                    hole = wire_hole_at(
-                        np.array([tip[1] + x, tip[0] + y]), np.array([inner[1] + x, inner[0] + y]),
-                        holes, hole_pitch, used_holes, extend=grid is not None,
-                    )
+                for tip, inner in tips:
+                    hole = wire_hole_at(tip, inner, holes, hole_pitch, used_holes, extend=grid is not None)
                     ends.append(hole)
                     if hole:
+                        used_holes.add(hole)
+                if grid is None and (ends[0] is None) != (ends[1] is None):
+                    missing = 0 if ends[0] is None else 1
+                    tip, inner = tips[missing]
+                    hole = wire_hole_at(tip, inner, holes, hole_pitch, used_holes, extend=True)
+                    if hole:
+                        ends[missing] = hole
                         used_holes.add(hole)
                 wires.append({
                     "from": points[0], "to": points[-1], "via": points[1:-1], "color": color,
@@ -1188,6 +1511,16 @@ def detect_wires(image: Image.Image, headers: list[Detection], grid: tuple[np.nd
             if split_by_saturation and grid is None:
                 align_short_rail_pair(wires[region_start:], holes, hole_pitch, width - 1, height - 1)
     return wires
+
+
+def analyze_board_geometry(image_rgb: np.ndarray, corners: np.ndarray, aspect_ratio: float):
+    rectified, transform = rectify_board(image_rgb, corners, aspect_ratio)
+    hsv = cv2.cvtColor(np.asarray(rectified), cv2.COLOR_RGB2HSV)
+    grid = wide_terminal_grid(np.ascontiguousarray(hsv[:, :, 2]))
+    holes = calibrated_holes(hsv, grid)
+    headers = detect_pin_headers(rectified)
+    wires = detect_wires(rectified, headers, grid, holes)
+    return rectified, transform, grid, holes, headers, wires
 
 
 def save_outputs(
@@ -1310,6 +1643,14 @@ def process_image(
     boards = [item for item in detections if item.label == BOARD_LABEL]
     aspect_ratio = board_width / board_height
     board_detection = max(boards, key=lambda item: item.score, default=None)
+    board_proposals = sorted(
+        (
+            item for item in detections
+            if item.label != "wire"
+            and (item.box[2] - item.box[0]) * (item.box[3] - item.box[1]) >= image.width * image.height * 0.045
+        ),
+        key=lambda item: item.score, reverse=True,
+    )
     board_corners = None
     corner_error = None
     if board_detection is not None:
@@ -1318,8 +1659,70 @@ def process_image(
         except ValueError as error:
             corner_error = error
     if board_corners is None:
-        board_corners = find_board_on_light_background(image_rgb, aspect_ratio)
+        for candidate in board_proposals:
+            board_corners = recover_board_from_detection(image_rgb, candidate, aspect_ratio)
+            if board_corners is not None:
+                break
     if board_corners is None:
+        board_corners = find_board_by_contours(image_rgb, aspect_ratio)
+    if board_corners is None and model is not None:
+        proposals = detect_objects(image, processor, model, device, threshold, board_only=True)
+        for proposal in sorted(proposals, key=lambda item: item.score, reverse=True):
+            if proposal.label != BOARD_LABEL:
+                continue
+            board_corners = recover_board_from_detection(image_rgb, proposal, aspect_ratio)
+            if board_corners is not None:
+                board_detection = proposal
+                break
+    geometry = None
+    if output_dir is None and board_corners is not None:
+        geometry = analyze_board_geometry(image_rgb, board_corners, aspect_ratio)
+        if geometry[2] is not None:
+            evidence = wiring_evidence(geometry[-1])
+            for proposal in board_proposals[:3]:
+                corners = recover_board_from_detection(image_rgb, proposal, aspect_ratio)
+                if corners is None or np.max(np.linalg.norm(board_corners - corners, axis=1)) < min(image.size) * 0.015:
+                    continue
+                alternative = analyze_board_geometry(image_rgb, corners, aspect_ratio)
+                if alternative[2] is None or abs(len(alternative[2][0]) - len(geometry[2][0])) > 8:
+                    continue
+                candidate_evidence = wiring_evidence(alternative[-1])
+                if improves_wiring(evidence, candidate_evidence):
+                    board_corners, geometry, evidence = corners, alternative, candidate_evidence
+    controllers = [item for item in detections if is_arduino_detection(item, image_rgb, board_corners, aspect_ratio)]
+    if output_dir is None and model is not None and not controllers:
+        proposals = (
+            detect_external_arduinos(image, board_corners, processor, model, device, threshold)
+            if board_corners is not None
+            else detect_objects(image, processor, model, device, threshold, arduino_only=True)
+        )
+        controllers = [
+            item for item in proposals if is_arduino_detection(item, image_rgb, board_corners, aspect_ratio)
+        ]
+    detections = [item for item in detections if item.label != ARDUINO_LABEL] + controllers
+    external = []
+    controller_boxes = [item.box for item in controllers]
+    for item in detections:
+        if item.label in {BOARD_LABEL, "wire"}:
+            continue
+        x, y = box_keypoints(item.box)["centro"]
+        if board_corners is not None and cv2.pointPolygonTest(board_corners, (x, y), False) >= 0:
+            continue
+        if board_corners is None and item.label != ARDUINO_LABEL:
+            continue
+        if item.label != ARDUINO_LABEL and any(
+            left <= x <= right and top <= y <= bottom for left, top, right, bottom in controller_boxes
+        ):
+            continue
+        x1, y1, x2, y2 = item.box
+        if item.label == "resistor" and max(x2 - x1, y2 - y1) > max(image.size) * 0.22:
+            continue
+        external.append({"label": item.label, "box": item.box, "x": x / image.width - 0.5,
+                         "y": y / image.height - 0.5, "external": True})
+    if board_corners is None:
+        if output_dir is None and external:
+            return {"breadboard": False, "image": {"width": image.width, "height": image.height},
+                    "components": external, **({"error": str(corner_error)} if corner_error else {})}
         if corner_error is not None:
             if output_dir is not None:
                 raise corner_error
@@ -1335,11 +1738,15 @@ def process_image(
         board_detection = Detection(BOARD_LABEL, 0.0, bounds)
     components = [
         item for item in detections
-        if item.label != BOARD_LABEL
+        if item.label not in {BOARD_LABEL, ARDUINO_LABEL}
         and (item.label == "wire" or not is_board_sized(item, board_corners))
         and cv2.pointPolygonTest(board_corners, tuple(box_keypoints(item.box)["centro"]), False) >= 0
     ]
-    rectified, transform = rectify_board(image_rgb, board_corners, aspect_ratio)
+    if geometry is None:
+        rectified, transform = rectify_board(image_rgb, board_corners, aspect_ratio)
+        grid, holes, headers, wires = None, {}, detect_pin_headers(rectified), []
+    else:
+        rectified, transform, grid, holes, headers, wires = geometry
     width, height = rectified.width - 1, rectified.height - 1
     calibration = {
         "breadboard": True,
@@ -1347,7 +1754,6 @@ def process_image(
         "homography": transform.tolist(),
         "rectified": {"width": width, "height": height},
     }
-    grid = wide_terminal_grid(np.asarray(rectified).max(axis=2)) if output_dir is None else None
     rectified_board = Detection(BOARD_LABEL, board_detection.score, (0, 0, width, height))
     details = detail_detections(rectified, rectified_board, processor, model, device, threshold)
     projected = [transform_detection(item, transform) for item in components]
@@ -1355,7 +1761,9 @@ def process_image(
         [item for item in projected if not is_rail_sized_resistor(item, width, height)],
         [item for item in details if not is_rail_sized_resistor(item, width, height)],
     )
-    headers = detect_pin_headers(rectified)
+    dip_packages = []
+    if grid:
+        dip_packages = detect_dip_packages(rectified, float(np.median(np.diff(grid[0]))))
     components = [
         item for item in components
         if not any(
@@ -1363,7 +1771,12 @@ def process_image(
             for x, y in [box_keypoints(item.box)["centro"]]
             for header in headers
         )
-    ] + headers
+        and not any(
+            package.box[0] <= x <= package.box[2] and package.box[1] <= y <= package.box[3]
+            for x, y in [box_keypoints(item.box)["centro"]]
+            for package in dip_packages
+        )
+    ] + headers + dip_packages
     if output_dir is None:
         inverse = np.linalg.inv(transform)
         rail_bridges = []
@@ -1381,14 +1794,17 @@ def process_image(
                 "columns": (grid[0] / width - 0.5).tolist(),
                 "railBridges": rail_bridges,
             } if grid else {}),
-            "wires": detect_wires(rectified, headers, grid),
-            "components": [
+            "holes": {name: {"x": float(x / width - 0.5), "y": float(y / height - 0.5)}
+                      for name, (x, y) in holes.items()},
+            "wires": wires,
+            "components": external + [
                 {
                     "x": x / width - 0.5,
                     "y": y / height - 0.5,
                     "label": item.label,
                     "vertical": item.label == "resistor" and item.box[3] - item.box[1] > item.box[2] - item.box[0],
                     "box": transform_detection(item, inverse).box,
+                    **({"dipPackage": True} if item in dip_packages else {}),
                 }
                 for item in components
                 for x, y in [box_keypoints(item.box)["centro"]]

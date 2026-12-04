@@ -32,6 +32,7 @@ import { PartPicture } from "./part-picture";
 import { Mascot, type ProjectCircuit } from "./cursos/mascot";
 import { validateCircuitDraft, type CircuitDraft } from "./cursos/circuit-draft";
 import { BOARDS, specOfBoard, terminalPins, type BoardDesign } from "./simulador/boards";
+import { simularCircuito } from "./simulador/simular";
 import "./playground.css";
 import "./photo-import.css";
 import { PhotoOverlay } from "./photo-overlay";
@@ -477,6 +478,20 @@ function solveCircuit(parts: Part[], wires: Wire[], failures: Record<string, Fal
   return new DCSolver().simulate(circuit);
 }
 
+function detectCircuitFailures(parts: Part[], measurements: Result["components"]) {
+  const byId = new Map(parts.map(part => [part.id, part]));
+  const failures: Record<string, FalloAutomatico> = {};
+  for (const measurement of measurements) {
+    const part = byId.get(measurement.componentId);
+    if (!part) continue;
+    const failure = part.kind === "led" && estadoLed(part, measurement) === "quemado"
+      ? "led-burnt"
+      : detectarFalloAutomatico(part, measurement);
+    if (failure) failures[part.id] = failure;
+  }
+  return failures;
+}
+
 function ComponentArt({ part, lit, burnt, active }: { part: Part; lit: boolean; burnt: boolean; active: boolean }) {
   const commonLabel = <>
     <text className="part-name" x="0" y="58">{specs[part.kind].name}</text>
@@ -698,6 +713,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
       const spec = specs[part.kind];
       return {
         id: part.id,
+        kind: part.kind,
         name: spec.name,
         pins: spec.terminals.map(terminal => ({ id: terminal.id, name: terminal.name })),
         value: spec.unit ? `${part.value} ${spec.unit}` : undefined,
@@ -709,15 +725,8 @@ export default function Playground({ courses }: { courses: Course[] }) {
     }),
     connections: netlist(parts, wires, directContacts, true),
     approximateImport: parts.some(part => part.photo) || wires.some(wire => wire.photoRoute),
-    simulation: result && {
-      success: result.success,
-      observations: [
-        ...result.errors,
-        ...Object.entries(result.automaticFailures ?? {}).map(([id, failure]) => `${id}: ${FALLA_NOMBRE[failure as FalloAutomatico] ?? failure}`),
-      ],
-      readings: result.components.map(({ componentId, voltage, current }) => ({ componentId, voltage, current })),
-    },
-  }), [parts, wires, directContacts, result]);
+    simulation: null,
+  }), [parts, wires, directContacts]);
   const assistantConnections = useMemo(() => [...wires.map(({ from, to }) => ({ from, to })), ...directContacts], [wires, directContacts]);
   const placed = useMemo<Placed[]>(() => parts.flatMap(part => {
     if (isBoard(part.kind)) return [{ spec: { ...specOfBoard(BOARDS[part.kind]), id: part.id }, x: part.x, y: part.y, rotation: part.rotation, glow: false } as Placed];
@@ -1058,6 +1067,25 @@ export default function Playground({ courses }: { courses: Course[] }) {
     setMessage("Cable conectado. Sigue con el circuito o simúlalo.");
   }
 
+  function checkCircuit(): NonNullable<ProjectCircuit["simulation"]> {
+    const electricalParts = parts.flatMap(part => {
+      const { kind } = part;
+      return kind === "microchip" || kind === "arduino-uno-r3" || kind === "esp32-devkit-v1" ? [] : [{ ...part, kind }];
+    });
+    const contacts = directContacts.map((contact, index) => ({ ...contact, id: `contact-${index + 1}` }));
+    const { result: checked, avisos } = simularCircuito(electricalParts, [...wires, ...contacts]);
+    const measurements = checked?.components ?? [];
+    const failures = detectCircuitFailures(parts, measurements);
+    return {
+      success: checked?.success === true,
+      observations: [
+        ...Object.entries(failures).map(([id, failure]) => `Posible fallo en ${id}: ${FALLA_NOMBRE[failure]} según la simulación.`),
+        ...avisos.map(({ mensaje }) => mensaje),
+      ],
+      readings: measurements.map(({ componentId, voltage, current }) => ({ componentId, voltage, current })),
+    };
+  }
+
   function simulate() {
     try {
       const healthy = solveCircuit(parts, wires);
@@ -1066,16 +1094,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
         setMessage(healthy.errors[0] ?? "No se pudo resolver el circuito.");
         return;
       }
-      const failures: Record<string, FalloAutomatico> = {};
-      for (const measurement of healthy.components) {
-        const part = parts.find(item => item.id === measurement.componentId);
-        if (!part) continue;
-        if (part.kind === "led" && estadoLed(part, measurement) === "quemado") failures[part.id] = "led-burnt";
-        else {
-          const failure = detectarFalloAutomatico(part, measurement);
-          if (failure) failures[part.id] = failure;
-        }
-      }
+      const failures = detectCircuitFailures(parts, healthy.components);
       const needsResimulation = Object.values(failures).some(failure => ["resistor-open", "potentiometer-open", "diode-short", "transistor-short"].includes(failure));
       const solved = needsResimulation ? solveCircuit(parts, wires, failures) : healthy;
       const nextResult: Result = {
@@ -1580,6 +1599,15 @@ export default function Playground({ courses }: { courses: Course[] }) {
             <button type="button" className="run-button sketch-run" onClick={() => void runSketch()} disabled={sketchRunning}>{sketchRunning ? "Ejecutando…" : "Compilar y ejecutar"}</button>
             <pre className="sketch-output" role="status">{sketchOutput || "La compilación y la salida del sketch aparecerán aquí."}</pre>
           </div>}
+          {selected && <div className="selection-tools mt-2">
+              <button className="control-button" onClick={() => rotatePart(selected.id)} aria-label={`Girar ${specs[selected.kind].name} 90 grados en sentido horario`} title="Girar 90° en sentido horario">Girar 90° ↻</button>
+              {controlLabel(selected) && <label>{controlLabel(selected)}
+                <span className="value-input"><input type="number" min="0.01" step={selected.kind === "transistor" ? "10" : selected.kind === "capacitor" || selected.kind === "inductor" ? "10" : "0.1"} value={selected.value} onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value) && value > 0) changePart(selected.id, { value }); }} aria-label={`${controlLabel(selected)} del componente`} /><span>{specs[selected.kind].unit}</span></span>
+              </label>}
+              {(selected.kind === "switch" || selected.kind === "push-button") && <button className="control-button" onClick={() => changePart(selected.id, { on: !selected.on })}>{selected.kind === "switch" ? (selected.on ? "Abrir switch" : "Cerrar switch") : (selected.on ? "Soltar pulsador" : "Pulsar")}</button>}
+              {selected.kind === "potentiometer" && <label>Posición <input className="position-slider" type="range" min="0" max="1" step="0.01" value={selected.position ?? 0.5} onChange={event => changePart(selected.id, { position: Number(event.target.value) })} aria-label="Posición del potenciómetro" /><span>{Math.round((selected.position ?? 0.5) * 100)}%</span></label>}
+              {selected.kind === "transistor" && <label>Tipo <select value={selected.polarity ?? "NPN"} onChange={event => changePart(selected.id, { polarity: event.target.value as "NPN" | "PNP" })}><option value="NPN">NPN</option><option value="PNP">PNP</option></select></label>}
+            </div>}
         </aside>
         <div ref={canvasRef} tabIndex={-1} className={`canvas-wrap${ghost?.over || exampleGhost?.over ? " drop-target" : ""}`}>
           {showPhoto && photo ? <PhotoOverlay url={photo.url} sam={photo.sam} analysis={photo.analysis} /> : view === "3d" ? <Circuit3D parts={placed} wires={jumpers} mount={mount} selectedIds={selectedIds} pending={pendingTerminal} onSelect={(id, extend) => {
@@ -1628,32 +1656,6 @@ export default function Playground({ courses }: { courses: Course[] }) {
           </svg>}
           <div className={`canvas-message${ledLit ? " message-success" : ""}`} role="status"><span className="message-indicator" />{message}</div>
         </div>
-
-        <div className="work-bottom">
-          <div className="work-actions">
-            {parts.some(part => part.photo) && <div className="photo-detections" role="group" aria-label="Componentes detectados en la foto">
-              <strong>Detecciones para revisar</strong>
-              {parts.filter(part => part.photo).map(part => <label key={part.id} className="photo-detection">
-                <span>{part.id}</span>
-                <select value={part.kind} onFocus={() => setSelectedIds([part.id])} onChange={event => retypeDetected(part.id, event.target.value as Kind)} aria-label={`Tipo de ${part.id}`}>
-                  {kinds.filter(kind => kind !== "breadboard" && !isBoard(kind)).map(kind => <option key={kind} value={kind}>{specs[kind].name}</option>)}
-                </select>
-                <span className="photo-confidence">{describeDetection(part.photo!, part.kind)}</span>
-              </label>)}
-            </div>}
-            {selected && <div className="selection-tools">
-              <button className="control-button" onClick={() => rotatePart(selected.id)} aria-label={`Girar ${specs[selected.kind].name} 90 grados en sentido horario`} title="Girar 90° en sentido horario">Girar 90° ↻</button>
-              {controlLabel(selected) && <label>{controlLabel(selected)}
-                <span className="value-input"><input type="number" min="0.01" step={selected.kind === "transistor" ? "10" : selected.kind === "capacitor" || selected.kind === "inductor" ? "10" : "0.1"} value={selected.value} onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value) && value > 0) changePart(selected.id, { value }); }} aria-label={`${controlLabel(selected)} del componente`} /><span>{specs[selected.kind].unit}</span></span>
-              </label>}
-              {(selected.kind === "switch" || selected.kind === "push-button") && <button className="control-button" onClick={() => changePart(selected.id, { on: !selected.on })}>{selected.kind === "switch" ? (selected.on ? "Abrir switch" : "Cerrar switch") : (selected.on ? "Soltar pulsador" : "Pulsar")}</button>}
-              {selected.kind === "potentiometer" && <label>Posición <input className="position-slider" type="range" min="0" max="1" step="0.01" value={selected.position ?? 0.5} onChange={event => changePart(selected.id, { position: Number(event.target.value) })} aria-label="Posición del potenciómetro" /><span>{Math.round((selected.position ?? 0.5) * 100)}%</span></label>}
-              {selected.kind === "transistor" && <label>Tipo <select value={selected.polarity ?? "NPN"} onChange={event => changePart(selected.id, { polarity: event.target.value as "NPN" | "PNP" })}><option value="NPN">NPN</option><option value="PNP">PNP</option></select></label>}
-            </div>}
-            {selectedFailure && <p className="failure-readout">Fallo automático: {FALLA_NOMBRE[selectedFailure]}</p>}
-            {selectedResult && <div className="readout"><span className={`readout-led${ledStates.get(selected?.id ?? "") === "encendido" ? " readout-on" : ""}`} />{selectedResult.voltage.toFixed(2)} V&nbsp; · &nbsp;{(selectedResult.current * 1000).toFixed(1)} mA{typeof selectedResult.measurements?.rpm === "number" ? ` · ${selectedResult.measurements.rpm.toFixed(0)} RPM` : ""}{selectedResult.measurements?.active ? " · Activo" : ""}{selectedResult.measurements?.triggered ? ` · Eco ${Number(selectedResult.measurements.echoPulseWidthMicroseconds).toFixed(0)} µs` : ""}</div>}
-          </div>
-        </div>
         </div>
       </section>
 
@@ -1665,7 +1667,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
       {ghost && <div className={`drag-ghost${ghost.over ? " ghost-over" : ""}`} style={{ left: ghost.x, top: ghost.y }} aria-hidden="true"><PartPicture kind={ghost.kind} /></div>}
       {exampleGhost && <div className={`example-drag-ghost${exampleGhost.over ? " ghost-over" : ""}`} style={{ left: exampleGhost.x, top: exampleGhost.y }} aria-hidden="true">{examples[exampleGhost.index].name}</div>}
     </main>
-    <Mascot courses={courses} circuit={assistantCircuit} onApplyCircuitDraft={applyCircuitDraft} />
+    <Mascot courses={courses} circuit={assistantCircuit} selectedComponentId={selected?.id} onCheckCircuit={checkCircuit} onApplyCircuitDraft={applyCircuitDraft} />
     </>
   );
 }

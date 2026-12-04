@@ -1,6 +1,7 @@
-export async function replyTo(message: string): Promise<string> {
+export async function replyTo(message: string, signal?: AbortSignal): Promise<string> {
   const response = await fetch("/api/chat", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message }),
   });

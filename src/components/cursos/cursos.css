@@ -596,7 +596,6 @@
   z-index: 150;
   display: grid;
   justify-items: end;
-  gap: 12px;
 }
 
 .mascot-face {
@@ -678,8 +677,9 @@
 
 .mascot-panel {
   width: min(340px, calc(100vw - 32px));
-  max-height: calc(100vh - 120px);
-  max-height: calc(100dvh - 120px);
+  height: 400px;
+  max-height: calc(100vh - 44px);
+  max-height: calc(100dvh - 44px);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -696,26 +696,68 @@
 .mascot-head {
   display: flex;
   flex: 0 0 auto;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
 }
 
-.mascot-head strong {
+.mascot-title {
+  display: grid;
+}
+
+.mascot-title strong {
   font-size: var(--text-base);
 }
 
-.mascot-head span {
+.mascot-title span {
   color: var(--faint);
   font-size: var(--text-xs);
+}
+
+.mascot-controls {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.mascot-controls button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.mascot-controls svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mascot-controls button:hover {
+  background: var(--surface-2);
+}
+
+.mascot-controls button:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
 }
 
 .mascot-log {
   display: grid;
   flex: 1 1 auto;
   min-height: 0;
+  align-content: start;
   gap: 8px;
-  max-height: 240px;
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -773,11 +815,14 @@
 .mascot-links,
 .mascot-actions {
   display: flex;
-  flex: 0 1 auto;
   flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mascot-links {
+  flex: 0 1 auto;
   min-height: 0;
   max-height: 160px;
-  gap: 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: var(--line-strong) transparent;
@@ -785,8 +830,8 @@
 }
 
 .mascot-actions {
-  flex-direction: column;
-  align-items: flex-start;
+  flex: 0 0 auto;
+  align-items: center;
 }
 
 .mascot-link {

@@ -2,6 +2,11 @@ import { validateCircuitDraft, type CircuitDraft, type DraftComponent } from "@/
 
 export const runtime = "nodejs";
 
+type CircuitRecipe = { draft: CircuitDraft; explanation: string };
+
+const motorMention = /\bmotor(?:es)?\b/i;
+const transistorMention = /\b(?:transistor(?:es)?|npn|pnp|mosfet)\b/i;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -10,7 +15,69 @@ function isLedRequest(text: string) {
   return /\bled\b/i.test(text) && /prend|enciend|ilumin|alumbr|luz/i.test(text);
 }
 
-function ledRecipe(): { draft: CircuitDraft; explanation: string } {
+function draftResponse(recipe: CircuitRecipe) {
+  const checked = validateCircuitDraft(recipe.draft);
+  return checked.ok
+    ? Response.json({ ...recipe, draft: checked.draft })
+    : Response.json({ error: checked.error }, { status: 422 });
+}
+
+function addResistor(text: string): Response | null {
+  const command = text.normalize("NFKC").match(/^\s*(?:agreg\w*|añad\w*|pon\w*)\s+(?:(?:un|una)\s+)?(?:resistencia|resistor)\b\s*(.*?)[.!]?$/i);
+  if (!command) return null;
+
+  const detail = command[1].trim()
+    .replace(/(?:^|,?\s+)por favor$/i, "")
+    .replace(/(?:^|\s+)(?:al|en el)\s+(?:simulador|playground|circuito)$/i, "");
+  const rating = detail.match(/^(?:de\s+)?([+-]?\d+(?:[.,]\d+)?)\s*([kKM]\s*[Ωω]|\p{L}*)$/u);
+  if (detail && !rating) return null;
+
+  const [, amount, unit = "Ω"] = rating ?? [];
+  const ohms = /^(?:Ω|ohm(?:io)?s?)$/i;
+  const kiloOhms = /^(?:k\s*Ω|k(?:ilo)?ohm(?:io)?s?)$/i;
+  const megaOhms = /^(?:MΩ|Mohms?|megaohm(?:io)?s?)$/;
+  const multiplier = ohms.test(unit) ? 1 : kiloOhms.test(unit) ? 1000 : megaOhms.test(unit) ? 1_000_000 : null;
+  if (multiplier === null) {
+    const error = /^(?:v|voltios?)$/i.test(unit)
+      ? `¿Quisiste decir ${amount} Ω? El valor de una resistencia se indica en ohmios.`
+      : "Indica el valor de la resistencia en ohmios, por ejemplo, 220 Ω.";
+    return Response.json({ error }, { status: 422 });
+  }
+  const value = amount === undefined ? 470 : Number(amount.replace(",", ".")) * multiplier;
+  return draftResponse({
+    draft: { components: [{ id: "resistor", kind: "resistor", value }], connections: [] },
+    explanation: "La resistencia quedó lista para conectar.",
+  });
+}
+
+function transistorMotorRecipe(voltage: number): CircuitRecipe {
+  const baseResistance = Math.max(1, Math.ceil((voltage - 6) / 6)) * 1000;
+  return {
+    draft: {
+      components: [
+        { id: "source", kind: "battery", value: voltage },
+        { id: "motor", kind: "dc-motor", value: voltage },
+        { id: "transistor", kind: "transistor", polarity: "NPN", value: 100 },
+        { id: "control", kind: "switch", on: true },
+        { id: "base", kind: "resistor", value: baseResistance },
+        { id: "flyback", kind: "diode", value: 0.7 },
+      ],
+      connections: [
+        { from: { componentId: "source", terminalId: "+" }, to: { componentId: "motor", terminalId: "+" } },
+        { from: { componentId: "motor", terminalId: "-" }, to: { componentId: "transistor", terminalId: "C" } },
+        { from: { componentId: "transistor", terminalId: "E" }, to: { componentId: "source", terminalId: "-" } },
+        { from: { componentId: "source", terminalId: "+" }, to: { componentId: "control", terminalId: "1" } },
+        { from: { componentId: "control", terminalId: "2" }, to: { componentId: "base", terminalId: "1" } },
+        { from: { componentId: "base", terminalId: "2" }, to: { componentId: "transistor", terminalId: "B" } },
+        { from: { componentId: "flyback", terminalId: "K" }, to: { componentId: "motor", terminalId: "+" } },
+        { from: { componentId: "flyback", terminalId: "A" }, to: { componentId: "motor", terminalId: "-" } },
+      ],
+    },
+    explanation: `Conecté el motor DC y la fuente de ${voltage} V con un transistor NPN. El interruptor controla la base a través de una resistencia de ${baseResistance / 1000} kΩ y queda cerrado para la primera simulación. El diodo de rueda libre va en paralelo con el motor, con el cátodo al positivo.`,
+  };
+}
+
+function ledRecipe(): CircuitRecipe {
   return {
     draft: {
       components: [
@@ -28,8 +95,8 @@ function ledRecipe(): { draft: CircuitDraft; explanation: string } {
   };
 }
 
-function ledWithSwitchRecipe(): { draft: CircuitDraft; explanation: string } {
-  const result: { draft: CircuitDraft; explanation: string } = {
+function ledWithSwitchRecipe(): CircuitRecipe {
+  const result: CircuitRecipe = {
     draft: {
       components: [
         { id: "source", kind: "battery", value: 9 },
@@ -49,7 +116,7 @@ function ledWithSwitchRecipe(): { draft: CircuitDraft; explanation: string } {
   return result;
 }
 
-function resistorSeriesRecipe(): { draft: CircuitDraft; explanation: string } {
+function resistorSeriesRecipe(): CircuitRecipe {
   return {
     draft: {
       components: [
@@ -67,7 +134,7 @@ function resistorSeriesRecipe(): { draft: CircuitDraft; explanation: string } {
   };
 }
 
-function capacitorPotentiometerRecipe(): { draft: CircuitDraft; explanation: string } {
+function capacitorPotentiometerRecipe(): CircuitRecipe {
   return {
     draft: {
       components: [
@@ -86,12 +153,12 @@ function capacitorPotentiometerRecipe(): { draft: CircuitDraft; explanation: str
   };
 }
 
-function simpleSeriesRecipe(text: string): { draft: CircuitDraft; explanation: string } | null {
+function simpleSeriesRecipe(text: string): CircuitRecipe | null {
   if (/paralel/i.test(text)) return null;
   const led = /\bleds?\b/i.test(text);
   const switchPart = /\b(?:switch|interruptor)\b/i.test(text);
   const buzzer = /\bbuzzer(?:s)?\b/i.test(text);
-  const motor = /\bmotores?\b/i.test(text);
+  const motor = motorMention.test(text);
   const button = /\b(?:pulsadores?|botones?)\b/i.test(text);
   const diode = /\bdiodos?\b/i.test(text);
   const resistorMentioned = /\b(?:resistencias?|resistor(?:es)?|resistors?)\b/i.test(text);
@@ -155,31 +222,39 @@ export async function POST(request: Request) {
     return Response.json({ error: "Escribe qué circuito quieres armar." }, { status: 400 });
   }
   const userRequest = body.request.trim().slice(0, 2000);
-  const namesPart = /\b(?:bater[ií]as?|pilas?|fuentes?|leds?|resistencias?|resistores?|resistor|switch(?:es)?|interruptores?|pulsadores?|botones?|diodos?|capacitor(?:es)?|inductores?|potenci[oó]metros?|fotorresistencias?|sensores?|motores?|buzzers?|transistores?|microchips?|arduino|esp32)\b/i.test(userRequest);
+  const resistorResponse = addResistor(userRequest);
+  if (resistorResponse) return resistorResponse;
+
+  if (transistorMention.test(userRequest)) {
+    if (!motorMention.test(userRequest) || /\b(?:pnp|mosfet|arduino|esp32|pwm|sensores?|ldr|leds?|buzzers?|pulsadores?|bot[oó]n|botones|puente\s+h|motores)\b/i.test(userRequest)) {
+      return Response.json({ error: "Puedo montar un motor DC con un transistor NPN, una fuente y un interruptor. La configuración que pediste requiere otro montaje." }, { status: 422 });
+    }
+    const voltages = new Set(Array.from(
+      userRequest.matchAll(/(-?\d+(?:[.,]\d+)?)\s*(?:v|voltios?)\b/gi),
+      ([, value]) => Number(value.replace(",", ".")),
+    ));
+    const [voltage = 6] = voltages;
+    if (voltages.size > 1 || voltage < 5 || voltage > 24) {
+      return Response.json({ error: "Indica un solo voltaje entre 5 y 24 V para la fuente y el motor." }, { status: 422 });
+    }
+    return draftResponse(transistorMotorRecipe(voltage));
+  }
+  const namesPart = /\b(?:bater[ií]as?|pilas?|fuentes?|leds?|resistencias?|resistores?|resistor|switch(?:es)?|interruptores?|pulsadores?|botones?|diodos?|capacitor(?:es)?|inductores?|potenci[oó]metros?|fotorresistencias?|sensores?|motor(?:es)?|buzzers?|microchips?|arduino|esp32)\b/i.test(userRequest);
   if (/\b(?:circuitos?|componentes?|partes)\b/i.test(userRequest) && !namesPart) {
     return Response.json({ error: "Dime qué componentes quieres conectar o qué debe hacer el circuito; si lo sabes, indica si van en serie o en paralelo." }, { status: 422 });
   }
   if (isLedRequest(userRequest)) {
-    const result = /\b(?:switch|interruptor)\b/i.test(userRequest) ? ledWithSwitchRecipe() : ledRecipe();
-    const checked = validateCircuitDraft(result.draft);
-    return checked.ok ? Response.json({ ...result, draft: checked.draft }) : Response.json({ error: checked.error }, { status: 422 });
+    return draftResponse(/\b(?:switch|interruptor)\b/i.test(userRequest) ? ledWithSwitchRecipe() : ledRecipe());
   }
   if (/\b(?:dos|2)\s+(?:resistencias?|resistores?)\b/i.test(userRequest) && /\bserie\b/i.test(userRequest)) {
-    const result = resistorSeriesRecipe();
-    const checked = validateCircuitDraft(result.draft);
-    return checked.ok ? Response.json({ ...result, draft: checked.draft }) : Response.json({ error: checked.error }, { status: 422 });
+    return draftResponse(resistorSeriesRecipe());
   }
   if (/\bcapacitor(?:es)?\b/i.test(userRequest) && /\bpotenci[oó]metros?\b/i.test(userRequest)) {
-    const result = capacitorPotentiometerRecipe();
-    const checked = validateCircuitDraft(result.draft);
-    return checked.ok ? Response.json({ ...result, draft: checked.draft }) : Response.json({ error: checked.error }, { status: 422 });
+    return draftResponse(capacitorPotentiometerRecipe());
   }
   const simpleRecipe = simpleSeriesRecipe(userRequest);
-  if (simpleRecipe) {
-    const checked = validateCircuitDraft(simpleRecipe.draft);
-    return checked.ok ? Response.json({ ...simpleRecipe, draft: checked.draft }) : Response.json({ error: checked.error }, { status: 422 });
-  }
+  if (simpleRecipe) return draftResponse(simpleRecipe);
 
-  return Response.json({ error: "Por ahora puedo armar circuitos sencillos en serie. Indica los componentes que quieres usar; para otras topologías, dime exactamente cómo conectarlas." }, { status: 422 });
+  return Response.json({ error: "Puedo armar circuitos sencillos en serie, un motor DC controlado por un transistor NPN o un divisor con potenciómetro y capacitor. Dime qué componentes quieres usar y qué debe hacer el circuito." }, { status: 422 });
 
 }

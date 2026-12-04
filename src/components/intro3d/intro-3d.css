@@ -74,7 +74,9 @@
   will-change: transform, opacity;
 }
 
-/* La luz del LED activa el brillo tenue del texto. */
+/* "tree" en naranja, con luz propia como el LED: núcleo claro, resplandor cercano y
+   halo amplio. Se usa text-shadow (no filter) porque GSAP anima el filter de cada letra.
+   --x3d-tree-glow (0–1) lo enciende junto con el LED desde la línea de tiempo. */
 .x3d-name {
   --x3d-tree-glow: 0;
 }
@@ -82,7 +84,10 @@
 .x3d-name .is-accent {
   color: #ff7a3d;
   text-shadow:
-    0 0 2px rgb(255 236 220 / calc(var(--x3d-tree-glow) * 0.9));
+    0 0 2px rgb(255 232 214 / calc(var(--x3d-tree-glow) * 0.9)),
+    0 0 10px rgb(255 122 61 / calc(var(--x3d-tree-glow) * 0.85)),
+    0 0 26px rgb(255 122 61 / calc(var(--x3d-tree-glow) * 0.55)),
+    0 0 56px rgb(255 122 61 / calc(var(--x3d-tree-glow) * 0.35));
 }
 
 /* Saltar */

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import "@/components/iso/iso.css";
 import "@/components/simulador/simulador.css";
 import { CATALOG } from "@/components/simulador/catalog";
 import { BOARD_LIST } from "@/components/simulador/boards";
 import { BoardFigure } from "@/components/simulador/board-figure";
 import { ComponentFigure } from "@/components/simulador/figure";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Componentes del simulador",

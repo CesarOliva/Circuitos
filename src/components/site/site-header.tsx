@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "./theme-toggle";
+import { logout } from "@/app/iniciar-sesion/actions";
 
 const LINKS = [
   { href: "/", label: "Inicio" },
@@ -11,7 +12,7 @@ const LINKS = [
   { href: "/componentes", label: "Componentes" },
 ];
 
-export function SiteHeader() {
+export function SiteHeader({ signedIn }: { signedIn: boolean }) {
   const pathname = usePathname();
   return (
     <header className="site-header">
@@ -30,13 +31,19 @@ export function SiteHeader() {
             );
           })}
         </nav>
-        <Link
-          className="site-login"
-          href="/iniciar-sesion"
-          aria-current={pathname === "/iniciar-sesion" ? "page" : undefined}
-        >
-          Iniciar sesión
-        </Link>
+        {signedIn ? (
+          <form className="site-auth-form" action={logout}>
+            <button className="site-login" type="submit">Cerrar sesión</button>
+          </form>
+        ) : (
+          <Link
+            className="site-login"
+            href="/iniciar-sesion"
+            aria-current={pathname === "/iniciar-sesion" ? "page" : undefined}
+          >
+            Iniciar sesión
+          </Link>
+        )}
         <ThemeToggle />
       </div>
     </header>

@@ -1,0 +1,10 @@
+CREATE DATABASE IF NOT EXISTS circuitos_simulador
+  CHARACTER SET utf8mb4;
+
+USE circuitos_simulador;
+
+CREATE TABLE IF NOT EXISTS usuarios (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(254) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL
+) ENGINE = InnoDB;

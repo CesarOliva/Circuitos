@@ -16,6 +16,10 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## Configuración local de cuentas
+
+Copia `.env.example` a `.env` en la raíz del proyecto. Rellena `DB_USER` y `DB_PASSWORD` con tus credenciales locales y ajusta el host, el puerto o el nombre de la base si son distintos. Ejecuta `npm ci` y luego `npm run dev` para probar el registro y el inicio de sesión. Git ignora el `.env` con las credenciales.
+
 ## Identificar proyectos con Chip
 
 Las sugerencias de proyectos requieren Ollama ejecutándose localmente. Descarga el modelo predeterminado:

@@ -1,0 +1,142 @@
+/* Intro 3D de Xirkuitree. Fondo fijo = --background oscuro del sitio, en cualquier tema:
+   la intro es siempre nocturna y termina en el mismo color con que empieza la página. */
+
+.x3d {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #05070c;
+  color: #e6edf9;
+  opacity: 1;
+  transition: opacity var(--x3d-exit, 280ms) cubic-bezier(0.4, 0, 0.2, 1);
+  isolation: isolate;
+}
+
+.x3d[data-phase="leaving"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Marca */
+.x3d-brand {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: clamp(10px, 1.6vmin, 18px);
+  padding: 24px;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.x3d-wordmark {
+  position: relative;
+  overflow: hidden;
+  /* Holgura para que el resplandor del nombre se desvanezca antes del recorte (si no, se ve un rectángulo) */
+  padding: 72px 80px;
+  margin: -72px -80px;
+}
+
+.x3d-name {
+  margin: 0;
+  font-family: var(--font-plex-sans), system-ui, sans-serif;
+  font-size: clamp(2.4rem, 8.4vmin, 5.4rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  color: #eaf2f1;
+}
+
+/* Isotipo delante del nombre, en la proporción del logotipo original: el símbolo mide ≈ 1.9 veces
+   la altura de la mayúscula (≈ 0.698 em en IBM Plex Sans) y baja un poco de la línea base. */
+.x3d-mark {
+  display: inline-block;
+  width: 1.76em;
+  height: 1.6em;
+  margin-right: 0.1em;
+  vertical-align: -0.34em;
+  overflow: visible;
+}
+
+.x3d-mark [data-draw] {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.x3d-name [data-letter] {
+  display: inline-block;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* "tree" en naranja, con luz propia como el LED: núcleo claro, resplandor cercano y
+   halo amplio. Se usa text-shadow (no filter) porque GSAP anima el filter de cada letra.
+   --x3d-tree-glow (0–1) lo enciende junto con el LED desde la línea de tiempo. */
+.x3d-name {
+  --x3d-tree-glow: 0;
+}
+
+.x3d-name .is-accent {
+  color: #ff7a3d;
+  text-shadow:
+    0 0 2px rgb(255 232 214 / calc(var(--x3d-tree-glow) * 0.9)),
+    0 0 10px rgb(255 122 61 / calc(var(--x3d-tree-glow) * 0.85)),
+    0 0 26px rgb(255 122 61 / calc(var(--x3d-tree-glow) * 0.55)),
+    0 0 56px rgb(255 122 61 / calc(var(--x3d-tree-glow) * 0.35));
+}
+
+/* Saltar */
+.x3d-skip {
+  position: absolute;
+  right: clamp(14px, 3vw, 32px);
+  bottom: clamp(14px, 3vw, 28px);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid rgb(131 146 173 / 28%);
+  border-radius: 999px;
+  background: rgb(10 14 23 / 55%);
+  color: #8392ad;
+  font: 500 0.75rem/1 var(--font-plex-sans), system-ui, sans-serif;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.x3d-skip:hover {
+  color: #e6edf9;
+  border-color: rgb(var(--brand-rgb) / 55%);
+}
+
+.x3d-skip:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.x3d-skip kbd {
+  padding: 2px 5px;
+  border: 1px solid #283650;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.65rem;
+  color: var(--brand);
+}
+
+@media (max-width: 520px) {
+  .x3d-skip kbd { display: none; }
+}
+
+/* Placeholder del servidor: mismo fondo, para que no haya parpadeo mientras carga el JS */
+.x3d-boot {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: #05070c;
+}

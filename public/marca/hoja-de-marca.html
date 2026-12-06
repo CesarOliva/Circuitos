@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xirkuitree · Hoja de marca (propuesta C)</title>
+<style>
+  :root { --ink: #1F1209; --paper: #F6F8F7; --night: #05070C; --accent: #FF7A3D; --deep: #C2410C; --steel: #8392AD; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 "IBM Plex Sans", system-ui, sans-serif; color: var(--ink); background: #fff; }
+  main { max-width: 1080px; margin: 0 auto; padding: 48px 32px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #4a5a63; margin: 40px 0 12px; }
+  p.lead { margin: 0; color: #4a5a63; max-width: 70ch; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .tile { border-radius: 14px; padding: 40px; display: grid; place-items: center; min-height: 200px; }
+  .light { background: var(--paper); border: 1px solid #e3e8e6; }
+  .dark { background: var(--night); }
+  .tile img.logo { width: 100%; max-width: 420px; }
+  .sizes { display: flex; align-items: end; gap: 28px; flex-wrap: wrap; }
+  .sizes figure { margin: 0; text-align: center; font-size: 12px; color: #4a5a63; }
+  .sizes figcaption { margin-top: 6px; }
+  .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .sw { border-radius: 12px; overflow: hidden; border: 1px solid #e3e8e6; font-size: 12px; }
+  .sw div { height: 72px; }
+  .sw span { display: block; padding: 8px 10px; }
+  .grid { background-image: linear-gradient(#cfd8d5 1px, transparent 1px), linear-gradient(90deg, #cfd8d5 1px, transparent 1px); background-size: 25px 25px; }
+  ul { margin: 0; padding-left: 18px; color: #33434b; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Xirkuitree · Propuesta C «Unión esquemática»</h1>
+  <p class="lead">En un esquemático, dos conductores que llegan a un punto relleno están conectados. La X del nombre es esa unión, con el punto en naranja: el nodo activo. Debajo, el tronco se abre en dos raíces: el «tree» del nombre. Los extremos son terminales.</p>
+
+  <h2>Logotipo horizontal</h2>
+  <div class="row">
+    <div class="tile light"><img class="logo" src="logotipo-claro.svg" alt="Xirkuitree sobre fondo claro"></div>
+    <div class="tile dark"><img class="logo" src="logotipo-oscuro.svg" alt="Xirkuitree sobre fondo oscuro"></div>
+  </div>
+
+  <h2>Isotipo y retícula</h2>
+  <div class="row">
+    <div class="tile light grid"><img src="isotipo-claro.svg" width="400" height="400" alt=""></div>
+    <div class="tile dark"><img src="isotipo-oscuro.svg" width="200" height="200" alt=""></div>
+  </div>
+
+  <h2>Ícono de app y favicon a tamaño real</h2>
+  <div class="tile light">
+    <div class="sizes">
+      <figure><img src="icono-app.svg" width="180" height="180" alt=""><figcaption>App · 180 px</figcaption></figure>
+      <figure><img src="icono-app.svg" width="64" height="64" alt=""><figcaption>64 px</figcaption></figure>
+      <figure><img src="favicon.svg" width="32" height="32" alt=""><figcaption>Favicon 32</figcaption></figure>
+      <figure><img src="favicon.svg" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+      <figure><img src="isotipo-claro.svg" width="24" height="24" alt=""><figcaption>Isotipo 24</figcaption></figure>
+      <figure><img src="logotipo-claro.svg" height="28" alt=""><figcaption>Encabezado · 28 px</figcaption></figure>
+    </div>
+  </div>
+
+  <h2>Paleta</h2>
+  <div class="swatches">
+    <div class="sw"><div style="background:#1F1209"></div><span><b>Profundo</b><br>#1F1209</span></div>
+    <div class="sw"><div style="background:#FF7A3D"></div><span><b>Naranja</b><br>#FF7A3D · fondos oscuros</span></div>
+    <div class="sw"><div style="background:#C2410C"></div><span><b>Naranja profundo</b><br>#C2410C · fondos claros</span></div>
+    <div class="sw"><div style="background:#8392AD"></div><span><b>Acero</b><br>#8392AD · secundario</span></div>
+    <div class="sw"><div style="background:#F6F8F7"></div><span><b>Papel</b><br>#F6F8F7</span></div>
+  </div>
+
+  <h2>Reglas de uso</h2>
+  <ul>
+    <li>Tipografía: IBM Plex Sans SemiBold (la del sitio), convertida a trazos en los archivos.</li>
+    <li>Un solo color de acento. «tree» y el punto de unión siempre en naranja; nunca otro elemento.</li>
+    <li>Sobre fondo claro se usa el naranja profundo: el naranja claro sobre blanco no llega a 3:1 de contraste.</li>
+    <li>Área de respeto: la altura del punto naranja ×2 alrededor del logotipo.</li>
+    <li>Por debajo de 24 px se usa el favicon (sin terminales), no el isotipo completo.</li>
+  </ul>
+</main>
+</body>
+</html>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Xirkuitree">
+  <title>Xirkuitree</title>
+  <g>
+    <rect width="32" height="32" rx="7" fill="#1F1209"/>
+    <g transform="translate(1 1) scale(0.469)">
+    <path d="M17.0 10.0L32 25L47.0 10.0M32 25L32 39M19.0 52.0L32 39L45.0 52.0" fill="none" stroke="#EAF2F1" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="32" cy="39" r="3.8" fill="#EAF2F1"/>
+    <circle cx="32" cy="25" r="5.8" fill="#FF7A3D"/>
+    </g>
+  </g>
+</svg>

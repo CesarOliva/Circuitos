@@ -1,26 +1,103 @@
 @import "tailwindcss";
 
+/* Tipografía: IBM Plex Sans para el texto y Plex Mono para valores, unidades, pines y código.
+   La escala está en rem para respetar el tamaño de letra que el usuario elija en su navegador. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --sans: var(--font-plex-sans), system-ui, sans-serif;
+  --mono: var(--font-plex-mono), ui-monospace, monospace;
+  /* Nombres que usan los estilos de la rama simulador (cursos, portada, playground): apuntan a Plex. */
+  --font-geist-sans: var(--sans);
+  --font-geist-mono: var(--mono);
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --text-display: clamp(2.5rem, 5vw, 3.5rem);
+}
+
+/* Paleta de la página. El tema por defecto es el oscuro (negro y naranja);
+   el selector de tema aplica la preferencia guardada al montarse. */
+:root,
+[data-theme="dark"] {
+  --background: #05070c;
+  --foreground: #e6edf9;
+  --surface: #0a0e17;
+  --surface-2: #0e1420;
+  --surface-3: #151d2e;
+  --line: #1a2335;
+  --line-strong: #283650;
+  --muted: #8392ad;
+  --faint: #5d6b86;
+  --accent: var(--brand);
+  --on-accent: #1a0d05;
+  --accent-bright: #ffa779;
+  /* Texto de acento legible sobre --accent-soft en este tema. */
+  --accent-ink: #ffc6a7;
+  --accent-soft: rgb(var(--brand-rgb) / 14%);
+  --glow: 0 0 18px rgb(var(--brand-rgb) / 45%);
+  --ok: #4fd8a0;
+  --bad: #ff6b75;
+  /* Color de marca: el naranja del logo y de los acentos. --brand-rgb permite usarlo con transparencia. */
+  --brand-rgb: 255 122 61;
+  --brand: rgb(var(--brand-rgb));
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --background: #f4f6fb;
+  --foreground: #0c1527;
+  --surface: #ffffff;
+  --surface-2: #eaeff8;
+  --surface-3: #dfe7f4;
+  --line: #d7dfee;
+  --line-strong: #b7c5dd;
+  --muted: #4a5c7e;
+  --faint: #7585a5;
+  --accent: #b94a17;
+  --accent-bright: var(--accent);
+  --on-accent: #fff;
+  --accent-ink: #91350d;
+  --accent-soft: rgb(var(--brand-rgb) / 12%);
+  --glow: 0 0 18px rgb(var(--brand-rgb) / 22%);
+  --ok: #1f8a57;
+  --bad: #d93843;
+  color-scheme: light;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  /* El header global es pegajoso: que los anclajes no queden debajo. */
+  scroll-padding-top: 72px;
 }
 
+html,
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--sans);
+  transition: background 0.25s ease, color 0.25s ease;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
 }

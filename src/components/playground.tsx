@@ -6,11 +6,8 @@ import {
   ActiveBuzzer,
   Breadboard,
   Capacitor,
-  Circuit,
-  Connection,
   DCVoltageSource,
   DCMotor,
-  DCSolver,
   Diode,
   Inductor,
   LED,
@@ -22,6 +19,7 @@ import {
   Switch,
   Transistor,
   UltrasonicSensor,
+  type SimulationResult,
 } from "@simulacion/index";
 import type { Jumper, Locate, Placed } from "./simulador3d/circuit";
 import type { Mount } from "./simulador3d/model";
@@ -32,7 +30,7 @@ import { PartPicture } from "./part-picture";
 import { Mascot, type ProjectCircuit } from "./cursos/mascot";
 import { validateCircuitDraft, type CircuitDraft } from "./cursos/circuit-draft";
 import { BOARDS, specOfBoard, terminalPins, type BoardDesign } from "./simulador/boards";
-import { simularCircuito } from "./simulador/simular";
+import { netlist, simularCircuito } from "./simulador/simular";
 import "./playground.css";
 import "./photo-import.css";
 import { PhotoOverlay } from "./photo-overlay";
@@ -90,7 +88,7 @@ type TerminalSpec = { id: string; name?: string; x: number; y: number; ax: numbe
 type GroupName = "Montaje" | "Pasivos y controles" | "Sensores y actuadores" | "Semiconductores" | "Microcontroladores";
 // `half` is how far the part reaches from its centre, which keeps it inside the canvas.
 type ComponentSpec = { name: string; prefix: string; unit: string; value: number; group: GroupName; terminals: TerminalSpec[]; half?: [number, number] };
-type Result = ReturnType<DCSolver["simulate"]>;
+type Result = SimulationResult;
 const FALLA_NOMBRE: Record<FalloAutomatico, string> = {
   "led-burnt": "LED quemado",
   "resistor-open": "resistor abierto",
@@ -385,42 +383,12 @@ function clampTo(kind: Kind, x: number, y: number, widthOrRotation: number = 960
   return { x: Math.max(w, Math.min(width - w, x)), y: Math.max(h, Math.min(560 - h, y)) };
 }
 
-// The protoboard isn't simulated as a part: every terminal wired into the same strip, or straight to another, is one node,
-// and the circuit gets the connections that join each node's terminals.
-function netlist(parts: Part[], wires: Wire[], directContacts: DirectContact[], includeUnsimulated = false) {
-  const boards = new Set(parts.filter(part => part.kind === "breadboard").map(part => part.id));
-  const key = ({ componentId, terminalId }: TerminalRef) => JSON.stringify(boards.has(componentId) ? [componentId, "strip", BB_HOLE.get(terminalId)!.strip] : [componentId, terminalId]);
-  const parent = new Map<string, string>();
-  const find = (id: string): string => {
-    const up = parent.get(id) ?? id;
-    if (up === id) return id;
-    const root = find(up);
-    parent.set(id, root);
-    return root;
-  };
-  const terminals = new Map<string, TerminalRef>();
-  // A microcontroller isn't solved here, and a generic chip has no path inside: wires to their pins are drawn, but carry no current.
-  const inert = new Set(parts.filter(part => isBoard(part.kind) || part.kind === "microchip").map(part => part.id));
-  for (const wire of [...wires, ...directContacts]) {
-    if (!includeUnsimulated && (inert.has(wire.from.componentId) || inert.has(wire.to.componentId))) continue;
-    for (const end of [wire.from, wire.to]) if (!boards.has(end.componentId)) terminals.set(key(end), end);
-    parent.set(find(key(wire.from)), find(key(wire.to)));
-  }
-  const nets = new Map<string, TerminalRef[]>();
-  for (const [id, ref] of terminals) nets.set(find(id), [...(nets.get(find(id)) ?? []), ref]);
-  return [...nets.values()].flatMap(net => net.slice(1).map((to, index) => ({ from: net[index], to })));
-}
-
-function createComponent(part: Part, failure?: FalloAutomatico) {
+function createComponent(part: Part) {
   const value = setValue(part, part.value);
   switch (part.kind) {
     case "breadboard": return new Breadboard(part.id);
     case "battery": return new DCVoltageSource(part.id, value);
-    case "resistor": {
-      const resistor = new Resistor(part.id, value);
-      if (failure === "resistor-open") resistor.setResistance(1e12);
-      return resistor;
-    }
+    case "resistor": return new Resistor(part.id, value);
     case "led": return new LED(part.id, "red", value, 0.02);
     case "diode": return new Diode(part.id, value);
     case "capacitor": return new Capacitor(part.id, value, 25);
@@ -432,9 +400,7 @@ function createComponent(part: Part, failure?: FalloAutomatico) {
       return button;
     }
     case "potentiometer": {
-      const potentiometer = new Potentiometer(part.id, value, part.position ?? 0.5);
-      potentiometer.wiperOpen = failure === "potentiometer-open";
-      return potentiometer;
+      return new Potentiometer(part.id, value, part.position ?? 0.5);
     }
     case "ldr": return new LDR(part.id, 10_000, 10, 0.7, value);
     case "ultrasonic": return new UltrasonicSensor(part.id, 2, 400, value);
@@ -448,18 +414,9 @@ function createComponent(part: Part, failure?: FalloAutomatico) {
 }
 
 function solveCircuit(parts: Part[], wires: Wire[], failures: Record<string, FalloAutomatico> = {}): Result {
-  const circuit = new Circuit("playground", "Mi circuito");
-  for (const part of parts) {
-    if (part.kind === "breadboard" || isBoard(part.kind) || part.kind === "microchip") continue;
-    circuit.addComponent(createComponent(part, failures[part.id]));
-  }
-  netlist(parts, wires, contactsOnBoard(parts)).forEach((link, index) => circuit.addConnection(new Connection(`N${index + 1}`, link.from, link.to)));
-  let faultIndex = 1;
-  for (const [componentId, failure] of Object.entries(failures)) {
-    const ends = failure === "diode-short" ? ["A", "K"] : failure === "transistor-short" ? ["C", "E"] : null;
-    if (ends) circuit.addConnection(new Connection(`F${faultIndex++}`, { componentId, terminalId: ends[0] }, { componentId, terminalId: ends[1] }));
-  }
-  return new DCSolver().simulate(circuit);
+  const electricalParts = parts.filter(part => !isBoard(part.kind) && part.kind !== "microchip");
+  const { result, avisos } = simularCircuito(electricalParts, [...wires, ...contactsOnBoard(parts)], failures);
+  return result ?? { success: false, nodes: [], components: [], errors: avisos.filter(aviso => aviso.nivel === "error").map(aviso => aviso.mensaje) };
 }
 
 function detectCircuitFailures(parts: Part[], measurements: Result["components"]) {
@@ -476,7 +433,22 @@ function detectCircuitFailures(parts: Part[], measurements: Result["components"]
   return failures;
 }
 
-function ComponentArt({ part, lit, burnt, active }: { part: Part; lit: boolean; burnt: boolean; active: boolean }) {
+function ComponentArt({ part, lit, burnt, active, onSwitchToggle, onPushButtonChange, onPotentiometerChange }: {
+  part: Part;
+  lit: boolean;
+  burnt: boolean;
+  active: boolean;
+  onSwitchToggle(): void;
+  onPushButtonChange(pressed: boolean): void;
+  onPotentiometerChange(position: number, group?: symbol): void;
+}) {
+  const potentiometerDragGroup = useRef<symbol | undefined>(undefined);
+  function updatePotentiometerFromPointer(event: PointerEvent<SVGCircleElement>) {
+    const matrix = event.currentTarget.getScreenCTM();
+    if (!matrix || !potentiometerDragGroup.current) return;
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    onPotentiometerChange(Math.max(0, Math.min(1, (point.x + 24) / 48)), potentiometerDragGroup.current);
+  }
   const commonLabel = <>
     <text className="part-name" x="0" y="58">{specs[part.kind].name}</text>
     {specs[part.kind].unit && <text className="part-value" x="0" y="73">{part.value}{specs[part.kind].unit}</text>}
@@ -509,11 +481,13 @@ function ComponentArt({ part, lit, burnt, active }: { part: Part; lit: boolean; 
     case "switch": return <>
       <rect className={`part-body control-body${part.on ? " control-on" : ""}`} x="-40" y="-26" width="80" height="52" rx="10" />
       <path className="control-mark" d={part.on ? "M-25 0h50" : "M-25 0h13l25-15"} /><circle className="contact-dot" cx="-25" r="3" /><circle className="contact-dot" cx="25" r="3" />
+      <path className="component-control switch-control" d={part.on ? "M-25 0h50" : "M-25 0h13l25-15"} role="button" tabIndex={0} aria-label={part.on ? "Abrir switch" : "Cerrar switch"} aria-pressed={part.on ?? false} onClick={event => { event.stopPropagation(); if (!event.shiftKey) onSwitchToggle(); }} onKeyDown={event => { if (!event.repeat && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.stopPropagation(); onSwitchToggle(); } }} />
       <text className="part-name" x="0" y="47">Switch {part.on ? "cerrado" : "abierto"}</text>
     </>;
     case "push-button": return <>
       <rect className={`part-body control-body${part.on ? " control-on" : ""}`} x="-40" y="-26" width="80" height="52" rx="10" />
       <path className="control-mark" d="M-25 8h12m26 0h12M-13 8V-5h26V8M0-5v-13" /><circle className="contact-dot" cx="-25" cy="8" r="3" /><circle className="contact-dot" cx="25" cy="8" r="3" />
+      <circle className="component-control push-button-control" cy="-18" r="10" role="button" tabIndex={0} aria-label={part.on ? "Pulsador presionado" : "Presionar pulsador"} aria-pressed={part.on ?? false} onPointerDown={event => { if (event.shiftKey) return; event.currentTarget.setPointerCapture(event.pointerId); onPushButtonChange(true); }} onPointerUp={() => { if (part.on) onPushButtonChange(false); }} onPointerCancel={() => { if (part.on) onPushButtonChange(false); }} onKeyDown={event => { if ((event.key === "Enter" || event.key === " ") && !event.repeat) { event.preventDefault(); onPushButtonChange(true); } }} onKeyUp={event => { if (event.key === "Enter" || event.key === " ") onPushButtonChange(false); }} onBlur={() => { if (part.on) onPushButtonChange(false); }} />
       <text className="part-name" x="0" y="47">Pulsador {part.on ? "presionado" : "libre"}</text>
     </>;
     case "potentiometer": {
@@ -521,7 +495,13 @@ function ComponentArt({ part, lit, burnt, active }: { part: Part; lit: boolean; 
       return <>
         <rect className="part-body potentiometer-body" x="-40" y="-26" width="80" height="52" rx="10" />
         <path className="resistor-mark" d="M-24 4h9l7-9 10 18 9-18 6 9h7M0-36v22m-5-4 5 4 5-4" />
-        <circle className="pot-marker" cx={marker} cy="-16" r="3" />{commonLabel}
+        <circle className="pot-marker" cx={marker} cy="-16" r="3" />
+        <circle className="component-control potentiometer-control" cx={marker} cy="-16" r="10" role="slider" tabIndex={0} aria-label="Posición del potenciómetro" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((part.position ?? 0.5) * 100)} onPointerDown={event => { if (event.shiftKey) return; potentiometerDragGroup.current = Symbol(); event.currentTarget.setPointerCapture(event.pointerId); updatePotentiometerFromPointer(event); }} onPointerMove={event => updatePotentiometerFromPointer(event)} onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); potentiometerDragGroup.current = undefined; }} onPointerCancel={() => { potentiometerDragGroup.current = undefined; }} onLostPointerCapture={() => { potentiometerDragGroup.current = undefined; }} onKeyDown={event => {
+          if (!["ArrowLeft", "ArrowDown", "ArrowRight", "ArrowUp", "Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          const position = event.key === "Home" ? 0 : event.key === "End" ? 1 : Math.max(0, Math.min(1, (part.position ?? 0.5) + (["ArrowRight", "ArrowUp"].includes(event.key) ? 0.01 : -0.01)));
+          onPotentiometerChange(position);
+        }} />{commonLabel}
       </>;
     }
     case "ldr": return <>
@@ -642,6 +622,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
   const [message, setMessage] = useState("Arrastra componentes al área de trabajo. Acerca sus patas a los agujeros de la protoboard para conectarlas sin cable.");
   const [dragging, setDragging] = useState<string | null>(null);
   const [view, setView] = useState<"2d" | "3d">("2d");
+  const [canvasZoom, setCanvasZoom] = useState({ scale: 1, centerX: 480, centerY: 280 });
   const mount: Mount = "loose";
   const [importing, setImporting] = useState(false);
   const [photo, setPhoto] = useState<{ url: string; sam: SamResult | null; analysis: PhotoAnalysis } | null>(null);
@@ -660,6 +641,18 @@ export default function Playground({ courses }: { courses: Course[] }) {
   const [ghost, setGhost] = useState<{ kind: Kind; x: number; y: number; over: boolean } | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const onCanvasWheel = useEffectEvent((event: WheelEvent) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    changeCanvasZoom(canvasZoom.scale * 1.2 ** (-event.deltaY / 100), event.clientX, event.clientY);
+  });
+  useEffect(() => {
+    if (view !== "2d" || showPhoto) return;
+    const svg = svgRef.current;
+    if (!svg) return;
+    svg.addEventListener("wheel", onCanvasWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onCanvasWheel);
+  }, [view, showPhoto]);
   const selectionDrag = useRef<{
     pointerId: number;
     start: CanvasPoint;
@@ -676,7 +669,14 @@ export default function Playground({ courses }: { courses: Course[] }) {
   const skipExampleClick = useRef(false);
   const skipClick = useRef(false);
   const locate3d = useRef<Locate | null>(null);
+  const canvasPointers = useRef(new Map<number, CanvasPoint>());
+  const canvasPinch = useRef<{ distance: number; scale: number; anchor: CanvasPoint } | null>(null);
+  const canvasPan = useRef<{ pointerId: number; startX: number; startY: number; centerX: number; centerY: number; horizontalOnly: boolean; active: boolean } | null>(null);
   const selected = selectedIds.length === 1 ? parts.find(part => part.id === selectedIds[0]) ?? null : null;
+  const canvasViewWidth = canvasWidth / canvasZoom.scale;
+  const canvasViewHeight = 560 / canvasZoom.scale;
+  const canvasViewX = Math.max(0, Math.min(canvasWidth - canvasViewWidth, canvasZoom.centerX - canvasViewWidth / 2));
+  const canvasViewY = Math.max(0, Math.min(560 - canvasViewHeight, canvasZoom.centerY - canvasViewHeight / 2));
   const ledStates = useMemo(() => new Map(parts.filter(part => part.kind === "led").map(part => {
     if (result?.automaticFailures?.[part.id] === "led-burnt") return [part.id, "quemado"] as const;
     const measurement = result?.success ? result.components.find(component => component.componentId === part.id) : undefined;
@@ -699,7 +699,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
         detectedFromPhoto: part.photo ? !part.photo.corrected : undefined,
       };
     }),
-    connections: netlist(parts, wires, directContacts, true),
+    connections: netlist(parts, [...wires, ...directContacts]),
     approximateImport: parts.some(part => part.photo) || wires.some(wire => wire.photoRoute),
     simulation: null,
   }), [parts, wires, directContacts]);
@@ -1091,8 +1091,23 @@ export default function Playground({ courses }: { courses: Course[] }) {
     }
   }
 
-  function changePart(partId: string, update: Partial<Part>) {
-    setParts(current => current.map(part => part.id === partId ? { ...part, ...update } : part));
+  function changePart(partId: string, update: Partial<Part>, group?: symbol) {
+    setParts(current => current.map(part => part.id === partId ? { ...part, ...update } : part), group);
+    setResult(null);
+    setMessage("Circuito modificado. Simula de nuevo para ver las lecturas.");
+  }
+
+  function pressPushButton(partId: string, pressed: boolean) {
+    setEditor(current => {
+      const part = current.layout.parts.find(item => item.id === partId);
+      if (!part || part.on === pressed) return current;
+      return {
+        ...current,
+        layout: { ...current.layout, parts: current.layout.parts.map(item => item.id === partId ? { ...item, on: pressed } : item) },
+        future: [],
+        group: undefined,
+      };
+    });
     setResult(null);
     setMessage("Circuito modificado. Simula de nuevo para ver las lecturas.");
   }
@@ -1156,6 +1171,142 @@ export default function Playground({ courses }: { courses: Course[] }) {
   function svgPoint(clientX: number, clientY: number) {
     const matrix = svgRef.current?.getScreenCTM();
     return matrix ? new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse()) : null;
+  }
+
+  function canvasFraction(clientX: number, clientY: number) {
+    const matrix = svgRef.current?.getScreenCTM();
+    if (!matrix) return { x: 0.5, y: 0.5 };
+    const topLeft = new DOMPoint(canvasViewX, canvasViewY).matrixTransform(matrix);
+    const bottomRight = new DOMPoint(canvasViewX + canvasViewWidth, canvasViewY + canvasViewHeight).matrixTransform(matrix);
+    return {
+      x: (clientX - topLeft.x) / (bottomRight.x - topLeft.x),
+      y: (clientY - topLeft.y) / (bottomRight.y - topLeft.y),
+    };
+  }
+
+  function changeCanvasZoom(scale: number, clientX?: number, clientY?: number) {
+    const nextScale = Math.max(1, Math.min(3, scale));
+    const point = clientX !== undefined && clientY !== undefined ? svgPoint(clientX, clientY) : null;
+    const anchor = point ?? { x: canvasViewX + canvasViewWidth / 2, y: canvasViewY + canvasViewHeight / 2 };
+    const fraction = point && clientX !== undefined && clientY !== undefined ? canvasFraction(clientX, clientY) : { x: 0.5, y: 0.5 };
+    const width = canvasWidth / nextScale;
+    const height = 560 / nextScale;
+    const x = anchor.x - fraction.x * width;
+    const y = anchor.y - fraction.y * height;
+    setCanvasZoom({
+      scale: nextScale,
+      centerX: Math.max(width / 2, Math.min(canvasWidth - width / 2, x + width / 2)),
+      centerY: Math.max(height / 2, Math.min(560 - height / 2, y + height / 2)),
+    });
+  }
+
+  function startCanvasPinch(event: PointerEvent<SVGSVGElement>) {
+    const pointers = canvasPointers.current;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (event.button === 2 || (event.button === 0 && event.shiftKey)) {
+      const horizontalOnly = event.button === 0 && event.shiftKey;
+      const active = !horizontalOnly;
+      canvasPan.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        centerX: canvasZoom.centerX,
+        centerY: canvasZoom.centerY,
+        horizontalOnly,
+        active,
+      };
+      if (active) {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelBoxSelection();
+        finishDrag();
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }
+    }
+    if (pointers.size < 2) return;
+    event.preventDefault();
+    event.stopPropagation();
+    canvasPan.current = null;
+    if (!canvasPinch.current) {
+      finishDrag();
+      cancelBoxSelection();
+      for (const pointerId of pointers.keys()) event.currentTarget.setPointerCapture(pointerId);
+      const [first, second] = [...pointers.values()];
+      const midpoint = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+      const anchor = svgPoint(midpoint.x, midpoint.y);
+      if (!anchor) return;
+      canvasPinch.current = {
+        distance: Math.hypot(first.x - second.x, first.y - second.y),
+        scale: canvasZoom.scale,
+        anchor,
+      };
+    }
+  }
+
+  function moveCanvasPinch(event: PointerEvent<SVGSVGElement>) {
+    const pointers = canvasPointers.current;
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const pan = canvasPan.current;
+    if (pan?.pointerId === event.pointerId) {
+      if (!pan.active && Math.hypot(event.clientX - pan.startX, event.clientY - pan.startY) > 4) {
+        pan.active = true;
+        cancelBoxSelection();
+        finishDrag();
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }
+      if (!pan.active) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const matrix = event.currentTarget.getScreenCTM();
+      if (!matrix) return;
+      const topLeft = new DOMPoint(canvasViewX, canvasViewY).matrixTransform(matrix);
+      const bottomRight = new DOMPoint(canvasViewX + canvasViewWidth, canvasViewY + canvasViewHeight).matrixTransform(matrix);
+      const dx = -(event.clientX - pan.startX) * canvasViewWidth / (bottomRight.x - topLeft.x);
+      const dy = pan.horizontalOnly ? 0 : -(event.clientY - pan.startY) * canvasViewHeight / (bottomRight.y - topLeft.y);
+      setCanvasZoom({
+        ...canvasZoom,
+        centerX: Math.max(canvasViewWidth / 2, Math.min(canvasWidth - canvasViewWidth / 2, pan.centerX + dx)),
+        centerY: Math.max(canvasViewHeight / 2, Math.min(560 - canvasViewHeight / 2, pan.centerY + dy)),
+      });
+      return;
+    }
+    const pinch = canvasPinch.current;
+    if (!pinch || pointers.size < 2) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const [first, second] = [...pointers.values()];
+    const distance = Math.hypot(first.x - second.x, first.y - second.y);
+    const scale = Math.max(1, Math.min(3, pinch.scale * distance / Math.max(1, pinch.distance)));
+    const midpointX = (first.x + second.x) / 2;
+    const midpointY = (first.y + second.y) / 2;
+    const fraction = canvasFraction(midpointX, midpointY);
+    const width = canvasWidth / scale;
+    const height = 560 / scale;
+    const x = pinch.anchor.x - fraction.x * width;
+    const y = pinch.anchor.y - fraction.y * height;
+    setCanvasZoom({
+      scale,
+      centerX: Math.max(width / 2, Math.min(canvasWidth - width / 2, x + width / 2)),
+      centerY: Math.max(height / 2, Math.min(560 - height / 2, y + height / 2)),
+    });
+  }
+
+  function endCanvasPinch(event: PointerEvent<SVGSVGElement>) {
+    const pan = canvasPan.current;
+    if (pan?.pointerId === event.pointerId) {
+      if (pan.active) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      canvasPan.current = null;
+    }
+    if (canvasPinch.current) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    canvasPointers.current.delete(event.pointerId);
+    if (canvasPointers.current.size < 2) canvasPinch.current = null;
   }
 
   // Tray tiles: a press that travels becomes a drag onto the canvas; a press that doesn't is a plain click.
@@ -1302,6 +1453,10 @@ export default function Playground({ courses }: { courses: Course[] }) {
 
   function startDrag(event: PointerEvent<SVGGElement>, part: Part) {
     if (event.button !== 0 || (event.target as Element).closest(".terminal-button")) return;
+    if ((event.target as Element).closest(".component-control")) {
+      selectPart(part.id, event.shiftKey);
+      return;
+    }
     if (event.shiftKey && part.kind === "breadboard") return;
     event.currentTarget.focus();
     selectPart(part.id, event.shiftKey);
@@ -1328,7 +1483,19 @@ export default function Playground({ courses }: { courses: Course[] }) {
   }
 
   function removeSelected() {
-    if (!selectedIds.length && !selectedWireIds.length) return;
+    if (!selectedIds.length && !selectedWireIds.length) {
+      if (!parts.length && !wires.length) return;
+      setEditor(current => ({
+        ...recordEdit(current, { ...current.layout, parts: [], wires: [], width: 960 }),
+        selectedIds: [],
+      }));
+      setSelectedWireIds([]);
+      setPendingTerminal(null);
+      setResult(null);
+      setGuidedExample(null);
+      setMessage("Área de trabajo limpiada.");
+      return;
+    }
     const ids = new Set(selectedIds);
     const wireIds = new Set(selectedWireIds);
     const count = ids.size + wireIds.size;
@@ -1438,7 +1605,10 @@ export default function Playground({ courses }: { courses: Course[] }) {
     }} tabIndex={0} role="group" aria-label={`${specs[part.kind].name} ${part.id}${isSelected ? ", seleccionado" : ""}. Pulsa Enter para seleccionar y usa flechas para mover`}>
       {part.kind === "breadboard"
         ? <BreadboardArt pending={pendingTerminal?.componentId === part.id ? pendingTerminal.terminalId : null} />
-        : <ComponentArt part={part} lit={ledStates.get(part.id) === "encendido"} burnt={ledStates.get(part.id) === "quemado"} active={active} />}
+        : <ComponentArt part={part} lit={ledStates.get(part.id) === "encendido"} burnt={ledStates.get(part.id) === "quemado"} active={active}
+          onSwitchToggle={() => changePart(part.id, { on: !part.on })}
+          onPushButtonChange={pressed => pressPushButton(part.id, pressed)}
+          onPotentiometerChange={(position, group) => changePart(part.id, { position }, group)} />}
       {part.photoColumns && <text className="bb-print" y="0">Foto · columnas {part.photoColumns.start}–{part.photoColumns.end}</text>}
       {terminals.map(item => <line key={`lead-${item.id}`} className="component-lead" x1={item.ax} y1={item.ay} x2={item.x} y2={item.y} />)}
       {terminals.map(item => {
@@ -1492,11 +1662,13 @@ export default function Playground({ courses }: { courses: Course[] }) {
               title="Alterna entre el plano y la foto con la segmentación de SAM 3">
               Ver foto segmentada
             </button> */}
-            <button type="button" className="remove-button" disabled={!selectedIds.length && !selectedWireIds.length} onClick={() => {
+            <button type="button" className="remove-button" onClick={() => {
               removeSelected();
               canvasRef.current?.focus();
             }} title="Mayús + clic para seleccionar varios objetos. Retroceso o Supr para eliminar.">
-            Eliminar{selectedIds.length + selectedWireIds.length > 0 ? ` (${selectedIds.length + selectedWireIds.length})` : ""}
+            {selectedIds.length + selectedWireIds.length > 0
+              ? `Eliminar (${selectedIds.length + selectedWireIds.length})`
+              : "Limpiar área"}
             </button>
             <div className="view-toggle" role="group" aria-label="Vista del área de trabajo">
               {(["2d", "3d"] as const).map(option => <button key={option} aria-pressed={!showPhoto && view === option} onClick={() => { setView(option); setShowPhoto(false); }}>{option.toUpperCase()}</button>)}
@@ -1535,12 +1707,12 @@ export default function Playground({ courses }: { courses: Course[] }) {
                 <strong>{String(index + 1).padStart(2, "0")} · {example.name}</strong><span>Con protoboard</span>
               </button>
               {selectedExample === index && <div className="example-choices"><button type="button" onClick={() => loadExample(index)}>Ver completo</button><button type="button" onClick={() => loadExample(index, 0)}>Paso a paso</button></div>}
+              {guidedExample === index && <div className="guided-card" aria-live="polite"><p>Paso {guidedStep + 1} de {example.kinds.length + 1}.</p><button type="button" onClick={() => {
+                const nextStep = parts.filter(part => part.kind !== "breadboard").length + 1;
+                if (nextStep >= example.kinds.length) { loadExample(index); return; }
+                loadExample(index, nextStep);
+              }}>Siguiente paso</button><button type="button" onClick={() => setGuidedExample(null)}>Salir de la guía</button></div>}
             </article>)}
-            {guidedExample !== null && <div className="guided-card"><strong>{examples[guidedExample].name}</strong><p>Paso {guidedStep + 1} de {examples[guidedExample].kinds.length + 1}.</p><button type="button" onClick={() => {
-              const nextStep = guidedStep + 1;
-              if (nextStep > examples[guidedExample].kinds.length) { loadExample(guidedExample); return; }
-              loadExample(guidedExample, nextStep);
-            }}>Siguiente paso</button><button type="button" onClick={() => setGuidedExample(null)}>Salir de la guía</button></div>}
           </div> : <div className="sketch-editor">
             <label>Placa
               <select value={sketchBoard} onChange={event => setSketchBoard(event.target.value === "esp32-devkit-v1" ? "esp32-devkit-v1" : "arduino-uno-r3")}>
@@ -1569,8 +1741,10 @@ export default function Playground({ courses }: { courses: Course[] }) {
             selectWire(id, extend);
             canvasRef.current?.focus();
           }} onLocator={locate => { locate3d.current = locate; }} /> :
-          <svg ref={svgRef} className="circuit-canvas" viewBox={`0 0 ${canvasWidth} 560`} style={{ aspectRatio: `${canvasWidth} / 560` }} role="group"
-            aria-label="Área para colocar y conectar componentes. Arrastra desde un espacio vacío para seleccionar varios."
+          <svg ref={svgRef} className="circuit-canvas" viewBox={`${canvasViewX} ${canvasViewY} ${canvasViewWidth} ${canvasViewHeight}`} style={{ aspectRatio: `${canvasWidth} / 560` }} role="group"
+            aria-label="Zoom con Ctrl o Command y rueda. Clic derecho y arrastra para mover; Shift y arrastra para mover a los lados."
+            onContextMenu={event => event.preventDefault()}
+            onPointerDownCapture={startCanvasPinch} onPointerMoveCapture={moveCanvasPinch} onPointerUpCapture={endCanvasPinch} onPointerCancelCapture={endCanvasPinch}
             onPointerDown={startBoxSelection} onPointerMove={moveBoxSelection} onPointerUp={finishBoxSelection}
             onPointerCancel={event => { if (selectionDrag.current?.pointerId === event.pointerId) cancelBoxSelection(); }}
             onLostPointerCapture={event => { if (event.target === event.currentTarget && selectionDrag.current?.pointerId === event.pointerId) cancelBoxSelection(); }}
@@ -1613,7 +1787,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
 
       <footer className="play-footer"><span><kbd>Agregar</kbd> Arrastra una pieza al área o haz clic en ella</span>{view === "3d"
         ? <><span><kbd>Girar</kbd> Arrastra para mover la cámara</span><span><kbd>Piezas</kbd> Se mueven en modo 2D</span><span><kbd>Desplazar</kbd> Arrastra con clic derecho</span><span><kbd>Acercar</kbd> Ctrl o ⌘ con la rueda</span><span><kbd>Conectar</kbd> {mount === "loose" ? "Haz clic en dos patitas, puntas o agujeros" : "Haz clic en dos borneras o agujeros"}</span><span><kbd>Quitar cable</kbd> Haz clic en el cable</span></>
-        : <><span><kbd>Conectar</kbd> Selecciona dos terminales o agujeros</span><span><kbd>Mover</kbd> Arrastra o usa las flechas</span><span><kbd>Quitar cable</kbd> Selecciona el cable</span><span><kbd>Valores</kbd> Edita el componente seleccionado</span></>}
+        : <><span><kbd>Acercar</kbd> Ctrl/Command + rueda o pellizca</span><span><kbd>Mover vista</kbd> Clic derecho + arrastrar; Shift + arrastrar horizontal</span><span><kbd>Conectar</kbd> Selecciona dos terminales o agujeros</span><span><kbd>Mover</kbd> Arrastra o usa las flechas</span><span><kbd>Quitar cable</kbd> Selecciona el cable</span><span><kbd>Valores</kbd> Edita el componente seleccionado</span></>}
         <span><kbd>Protoboard</kbd> Cada columna une a–e y f–j; cada riel va de punta a punta</span>
         <span className="model-note"></span></footer>
       {ghost && <div className={`drag-ghost${ghost.over ? " ghost-over" : ""}`} style={{ left: ghost.x, top: ghost.y }} aria-hidden="true"><PartPicture kind={ghost.kind} /></div>}

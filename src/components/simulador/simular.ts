@@ -30,6 +30,7 @@ import {
   valorSeguro,
   type Aviso,
   type ComponentKind,
+  type FalloAutomatico,
   type Pieza,
 } from "@/data/componentSpecs";
 
@@ -42,12 +43,16 @@ export type Wire = { id: string; from: TerminalRef; to: TerminalRef };
  * The simulator instance for a placed part. Field values are converted to SI with the schema's `aSI`.
  * `seguro` clamps an out-of-range value so the part can still be drawn (3D view) while it is flagged.
  */
-export function createComponent(part: Pieza, { seguro = false } = {}) {
+export function createComponent(part: Pieza, { seguro = false, failure }: { seguro?: boolean; failure?: FalloAutomatico } = {}) {
   const value = (seguro ? valorSeguro(part) : part.value) * (COMPONENT_SPECS[part.kind].valor?.aSI ?? 1);
   switch (part.kind) {
     case "breadboard": return new Breadboard(part.id);
     case "battery": return new DCVoltageSource(part.id, value);
-    case "resistor": return new Resistor(part.id, value);
+    case "resistor": {
+      const resistor = new Resistor(part.id, value);
+      if (failure === "resistor-open") resistor.setResistance(1e12);
+      return resistor;
+    }
     case "led": return new LED(part.id, "red", value, 0.02);
     case "diode": return new Diode(part.id, value);
     case "capacitor": return new Capacitor(part.id, value, 25);
@@ -58,7 +63,11 @@ export function createComponent(part: Pieza, { seguro = false } = {}) {
       if (part.on) button.press();
       return button;
     }
-    case "potentiometer": return new Potentiometer(part.id, value, part.position ?? 0.5);
+    case "potentiometer": {
+      const potentiometer = new Potentiometer(part.id, value, part.position ?? 0.5);
+      potentiometer.wiperOpen = failure === "potentiometer-open";
+      return potentiometer;
+    }
     case "ldr": return new LDR(part.id, 10_000, 10, 0.7, value);
     case "ultrasonic": return new UltrasonicSensor(part.id, 2, 400, value);
     case "dc-motor": return new DCMotor(part.id, value, 0.1, 3000, 1.2);
@@ -75,7 +84,7 @@ for (const spec of Object.values(COMPONENT_SPECS)) {
 }
 
 /** Union-find over terminal keys: a breadboard hole stands for its whole strip. */
-function redes(parts: Part[], wires: Wire[]) {
+function redes(parts: Part[], wires: Array<Pick<Wire, "from" | "to">>) {
   const boards = new Set(parts.filter((part) => part.kind === "breadboard").map((part) => part.id));
   const key = ({ componentId, terminalId }: TerminalRef) =>
     JSON.stringify(boards.has(componentId) ? [componentId, "strip", BB_HOLE.get(terminalId)!.strip] : [componentId, terminalId]);
@@ -93,7 +102,7 @@ function redes(parts: Part[], wires: Wire[]) {
 
 // The protoboard isn't simulated as a part: every terminal wired into the same strip, or straight to another, is one node,
 // and the circuit gets the connections that join each node's terminals. `incluidas` limits it to the parts being solved.
-export function netlist(parts: Part[], wires: Wire[], incluidas?: ReadonlySet<string>) {
+export function netlist(parts: Part[], wires: Array<Pick<Wire, "from" | "to">>, incluidas?: ReadonlySet<string>) {
   const { boards, key, find } = redes(parts, wires);
   const terminals = new Map<string, TerminalRef>();
   for (const wire of wires) {
@@ -120,7 +129,7 @@ const ORDEN = { error: 0, advertencia: 1, info: 2 } as const;
  * `Aviso`, and each separate circuit with its own battery is solved on its own, so one bad part
  * doesn't take the rest down.
  */
-export function simularCircuito(parts: Part[], wires: Wire[]): Simulacion {
+export function simularCircuito(parts: Part[], wires: Wire[], failures: Record<string, FalloAutomatico> = {}): Simulacion {
   try {
     const { key, find, conectados } = redes(parts, wires);
     const netDe = (componentId: string, terminalId: string) => {
@@ -134,8 +143,14 @@ export function simularCircuito(parts: Part[], wires: Wire[]): Simulacion {
       const incluidas = new Set(ids);
       try {
         const circuit = new Circuit(`circuito-${index + 1}`, "Mi circuito");
-        for (const part of parts) if (incluidas.has(part.id)) circuit.addComponent(createComponent(part));
+        for (const part of parts) if (incluidas.has(part.id)) circuit.addComponent(createComponent(part, { failure: failures[part.id] }));
         netlist(parts, wires, incluidas).forEach((link, k) => circuit.addConnection(new Connection(`N${k + 1}`, link.from, link.to)));
+        let faultIndex = 1;
+        for (const [componentId, failure] of Object.entries(failures)) {
+          if (!incluidas.has(componentId)) continue;
+          const ends = failure === "diode-short" ? ["A", "K"] : failure === "transistor-short" ? ["C", "E"] : null;
+          if (ends) circuit.addConnection(new Connection(`F${faultIndex++}`, { componentId, terminalId: ends[0] }, { componentId, terminalId: ends[1] }));
+        }
         const parcial = new DCSolver().simulate(circuit);
         if (!parcial.success) throw new Error(parcial.errors[0] ?? "Circuit could not be solved");
         result.success = true;

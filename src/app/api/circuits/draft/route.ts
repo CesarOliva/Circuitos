@@ -159,7 +159,8 @@ function simpleSeriesRecipe(text: string): CircuitRecipe | null {
   const switchPart = /\b(?:switch|interruptor)\b/i.test(text);
   const buzzer = /\bbuzzer(?:s)?\b/i.test(text);
   const motor = motorMention.test(text);
-  const button = /\b(?:pulsadores?|botones?)\b/i.test(text);
+  const button = /\b(?:pulsador(?:es)?|botones?)\b/i.test(text);
+  const potentiometer = /\bpotenci[oó]metros?\b/i.test(text);
   const diode = /\bdiodos?\b/i.test(text);
   const resistorMentioned = /\b(?:resistencias?|resistor(?:es)?|resistors?)\b/i.test(text);
   if (!led && !switchPart && !button && !buzzer && !motor && !diode && !resistorMentioned) return null;
@@ -170,7 +171,8 @@ function simpleSeriesRecipe(text: string): CircuitRecipe | null {
   const components: DraftComponent[] = [{ id: "source", kind: "battery", value: sourceValue }];
   const chain: DraftComponent[] = [];
   if (switchPart) chain.push({ id: "switch", kind: "switch", on: true });
-  if (button) chain.push({ id: "button", kind: "push-button", on: true });
+  if (button) chain.push({ id: "button", kind: "push-button", on: false });
+  if (potentiometer) chain.push({ id: "potentiometer", kind: "potentiometer", value: 10, position: 0.5 });
   for (let index = 0; index < Math.max(resistorCount, led ? 1 : 0); index++) {
     chain.push({ id: `resistor-${index + 1}`, kind: "resistor", value: 470 });
   }
@@ -183,6 +185,7 @@ function simpleSeriesRecipe(text: string): CircuitRecipe | null {
 
   const pair = (component: DraftComponent): [string, string] => {
     if (component.kind === "led" || component.kind === "diode") return ["A", "K"];
+    if (component.kind === "potentiometer") return ["A", "W"];
     if (component.kind === "active-buzzer" || component.kind === "dc-motor") return ["+", "-"];
     return ["1", "2"];
   };
@@ -195,7 +198,8 @@ function simpleSeriesRecipe(text: string): CircuitRecipe | null {
   }
   connections.push({ from: previous, to: { componentId: "source", terminalId: "-" } });
   const description = chain.map(component => component.kind === "switch" ? "switch cerrado"
-    : component.kind === "push-button" ? "pulsador presionado"
+    : component.kind === "push-button" ? "pulsador suelto"
+    : component.kind === "potentiometer" ? "potenciómetro de 10 kΩ"
     : component.kind === "resistor" ? "resistencia de 470 Ω"
       : component.kind === "led" ? "LED rojo"
       : component.kind === "diode" ? "diodo"
@@ -226,7 +230,7 @@ export async function POST(request: Request) {
   if (resistorResponse) return resistorResponse;
 
   if (transistorMention.test(userRequest)) {
-    if (!motorMention.test(userRequest) || /\b(?:pnp|mosfet|arduino|esp32|pwm|sensores?|ldr|leds?|buzzers?|pulsadores?|bot[oó]n|botones|puente\s+h|motores)\b/i.test(userRequest)) {
+    if (!motorMention.test(userRequest) || /\b(?:pnp|mosfet|arduino|esp32|pwm|sensores?|ldr|leds?|buzzers?|pulsador(?:es)?|bot[oó]n|botones|puente\s+h|motores)\b/i.test(userRequest)) {
       return Response.json({ error: "Puedo montar un motor DC con un transistor NPN, una fuente y un interruptor. La configuración que pediste requiere otro montaje." }, { status: 422 });
     }
     const voltages = new Set(Array.from(
@@ -239,11 +243,15 @@ export async function POST(request: Request) {
     }
     return draftResponse(transistorMotorRecipe(voltage));
   }
-  const namesPart = /\b(?:bater[ií]as?|pilas?|fuentes?|leds?|resistencias?|resistores?|resistor|switch(?:es)?|interruptores?|pulsadores?|botones?|diodos?|capacitor(?:es)?|inductores?|potenci[oó]metros?|fotorresistencias?|sensores?|motor(?:es)?|buzzers?|microchips?|arduino|esp32)\b/i.test(userRequest);
+  const namesPart = /\b(?:bater[ií]as?|pilas?|fuentes?|leds?|resistencias?|resistores?|resistor|switch(?:es)?|interruptores?|pulsador(?:es)?|botones?|diodos?|capacitor(?:es)?|inductores?|potenci[oó]metros?|fotorresistencias?|sensores?|motor(?:es)?|buzzers?|microchips?|arduino|esp32)\b/i.test(userRequest);
   if (/\b(?:circuitos?|componentes?|partes)\b/i.test(userRequest) && !namesPart) {
     return Response.json({ error: "Dime qué componentes quieres conectar o qué debe hacer el circuito; si lo sabes, indica si van en serie o en paralelo." }, { status: 422 });
   }
   if (isLedRequest(userRequest)) {
+    if (/\b(?:pulsador(?:es)?|botones?|potenci[oó]metros?)\b/i.test(userRequest)) {
+      const controlledLed = simpleSeriesRecipe(userRequest);
+      if (controlledLed) return draftResponse(controlledLed);
+    }
     return draftResponse(/\b(?:switch|interruptor)\b/i.test(userRequest) ? ledWithSwitchRecipe() : ledRecipe());
   }
   if (/\b(?:dos|2)\s+(?:resistencias?|resistores?)\b/i.test(userRequest) && /\bserie\b/i.test(userRequest)) {

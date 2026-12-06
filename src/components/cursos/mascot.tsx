@@ -50,7 +50,7 @@ const GREETING = "\u00a1Hola! Soy Chip, tu tutor de electr\u00f3nica. Preg\u00fa
 
 function isCircuitAuthoringRequest(text: string) {
   return /\b(?:arma\w*|constru\w*|monta\w*|conect\w*|agrega\w*|añad\w*|pon\w*|prend\w*|enciend\w*|haz\w*|crea\w*)\b/i.test(text)
-    && /\b(circuitos?|componentes?|partes|leds?|luces?|motor(?:es)?|buzzer|resistencias?|resistores?|resistor|diodos?|capacitor(?:es)?|inductores?|potenci[oó]metros?|sensores?|protoboard|baterías?|fuentes?|botones?|interruptores?|switch(?:es)?|transistor(?:es)?|npn|pnp|mosfet|arduino|esp32|dc)\b/i.test(text);
+    && /\b(circuitos?|componentes?|partes|leds?|luces?|motor(?:es)?|buzzer|resistencias?|resistores?|resistor|diodos?|capacitor(?:es)?|inductores?|potenci[oó]metros?|sensores?|protoboard|baterías?|fuentes?|pulsador(?:es)?|botones?|interruptores?|switch(?:es)?|transistor(?:es)?|npn|pnp|mosfet|arduino|esp32|dc)\b/i.test(text);
 }
 
 function isCircuitCheckRequest(text: string) {

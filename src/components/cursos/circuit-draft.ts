@@ -41,11 +41,20 @@ function areLedsSafe(draft: CircuitDraft): boolean {
     adjacency.set(key(to), [...(adjacency.get(key(to)) ?? []), key(from)]);
   }
   for (const component of draft.components) {
-    if (component.kind === "switch" && component.on) {
+    // Check the button's possible pressed path even though new drafts start released.
+    if ((component.kind === "switch" && component.on) || component.kind === "push-button") {
       const from = key({ componentId: component.id, terminalId: "1" });
       const to = key({ componentId: component.id, terminalId: "2" });
       adjacency.set(from, [...(adjacency.get(from) ?? []), to]);
       adjacency.set(to, [...(adjacency.get(to) ?? []), from]);
+    }
+    if (component.kind === "potentiometer") {
+      for (const [fromTerminal, toTerminal] of [["A", "W"], ["W", "B"]]) {
+        const from = key({ componentId: component.id, terminalId: fromTerminal });
+        const to = key({ componentId: component.id, terminalId: toTerminal });
+        adjacency.set(from, [...(adjacency.get(from) ?? []), to]);
+        adjacency.set(to, [...(adjacency.get(to) ?? []), from]);
+      }
     }
   }
   const reaches = (from: DraftTerminalRef, to: DraftTerminalRef) => {

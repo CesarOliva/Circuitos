@@ -47,7 +47,8 @@
 .example-card-selected { border-color: var(--accent); }
 .example-choices { display: flex; gap: 5px; }
 .example-choices button { flex: 1; padding: 6px 3px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 10px; cursor: pointer; }
-.guided-card { display: grid; gap: 7px; padding: 11px; border: 1px solid var(--accent); border-radius: 9px; background: var(--accent-soft); font-size: 11px; }
+.guided-card { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 5px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 11px; }
+.guided-card p { grid-column: 1 / -1; }
 .guided-card p { margin: 0; color: var(--muted); line-height: 1.45; }
 .guided-card button { min-height: 30px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
 .sketch-editor { display: grid; gap: 10px; }
@@ -95,6 +96,12 @@
 .placed-part { cursor: grab; outline: none; }
 .placed-part:focus-visible .part-body,.placed-part.part-selected .part-body { stroke: var(--accent-bright); stroke-width: 2; }
 .placed-part.part-dragging { cursor: grabbing; }
+.component-control { cursor: pointer; }
+.switch-control { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; touch-action: manipulation; }
+.push-button-control,.potentiometer-control { fill: transparent; stroke: transparent; touch-action: none; }
+.push-button-control { cursor: pointer; }
+.potentiometer-control { cursor: ew-resize; }
+.switch-control:focus-visible,.push-button-control:focus-visible,.potentiometer-control:focus-visible { outline: none; stroke: var(--accent-bright); stroke-width: 3; }
 .part-body { fill: #0f1522; stroke: #34445f; stroke-width: 1.5; transition: fill .2s ease, stroke .2s ease, filter .2s ease; }
 .component-lead { stroke: #50617e; stroke-width: 1.5; pointer-events: none; }
 .battery-body { fill: #0f1724; }

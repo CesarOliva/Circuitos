@@ -121,9 +121,15 @@
 
 .site-nav a:focus-visible,
 .site-brand:focus-visible,
+.site-login:focus-visible,
 .theme-toggle:focus-visible {
   outline: 3px solid var(--accent-bright);
   outline-offset: 2px;
+}
+
+.site-auth-form {
+  flex: none;
+  margin: 0;
 }
 
 .site-login {
@@ -133,6 +139,7 @@
   border-radius: 999px;
   background: var(--surface);
   color: var(--foreground);
+  cursor: pointer;
   font-size: var(--text-sm);
   font-weight: 600;
   text-decoration: none;

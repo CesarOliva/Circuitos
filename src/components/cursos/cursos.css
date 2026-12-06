@@ -2535,3 +2535,29 @@
     opacity: 0.6;
   }
 }
+.course-saved-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 16px;
+}
+
+.course-favorite-button {
+  display: inline-block;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.course-favorite-button[aria-current="page"],
+.course-favorite-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.course-grid form, .course-intro form {
+  margin-top: 8px;
+}

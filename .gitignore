@@ -30,9 +30,12 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# Local environment files and the shared template
 .env*
-.env.local
+!/.env.example
+
+# Local VS Code settings
+/.vscode/settings.json
 
 # vercel
 .vercel
@@ -54,7 +57,6 @@ src/app/experiments/sam3/fotos/
 *.joblib
 
 api_key.txt
-.env*
 
 .venv/
 __pycache__/

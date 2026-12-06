@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type SetStateAction } from "react";
 import dynamic from "next/dynamic";
+import { listProjects, openProject, saveProject } from "@/app/simulador/project-actions";
 import {
   ActiveBuzzer,
   Breadboard,
@@ -69,6 +70,11 @@ type PhotoRoute = { from: CanvasPoint; to: CanvasPoint; via: CanvasPoint[] };
 type Wire = { id: string; from: TerminalRef; to: TerminalRef; photoRoute?: PhotoRoute; color?: string };
 type DirectContact = Pick<Wire, "from" | "to">;
 type CircuitLayout = { parts: Part[]; wires: Wire[]; width?: number };
+export type SavedCircuit = {
+  layout: CircuitLayout;
+  sketch: string;
+  sketchBoard: "arduino-uno-r3" | "esp32-devkit-v1";
+};
 type EditorState = {
   layout: CircuitLayout;
   past: CircuitLayout[];
@@ -195,6 +201,28 @@ const examples = [
   { name: "Alarma ultrasónica", kinds: ["battery", "ultrasonic", "active-buzzer"] as Kind[], links: [[0, "+", 1, "VCC"], [0, "-", 1, "GND"], [1, "TRIG", 2, "+"], [1, "GND", 2, "-"]] as const },
 ];
 const initialParts: Part[] = [];
+const initialSketch = `void setup() {\n  pinMode(13, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(13, HIGH);\n  delay(500);\n  digitalWrite(13, LOW);\n  delay(500);\n}`;
+const initialCircuit: SavedCircuit = {
+  layout: { parts: initialParts, wires: [], width: 960 },
+  sketch: initialSketch,
+  sketchBoard: "arduino-uno-r3",
+};
+const photoPartKinds = ["resistor", "led", "diode", "capacitor"] as const;
+
+function photoHole(point: CanvasPoint) {
+  const x = point.x * BB_W;
+  const y = point.y * BB_H;
+  let nearest: string | undefined;
+  let distance = BB_PITCH * 0.75;
+  for (const hole of BB_HOLES) {
+    const offset = Math.hypot(hole.x - x, hole.y - y);
+    if (offset < distance) {
+      distance = offset;
+      nearest = hole.id;
+    }
+  }
+  return nearest;
+}
 
 function makePart(parts: Part[], kind: Kind, x: number, y: number, width = 960): Part {
   const spec = specs[kind];
@@ -695,8 +723,16 @@ export default function Playground({ courses }: { courses: Course[] }) {
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
   const [partFilter, setPartFilter] = useState<PartFilter>("Todos");
   const [libraryTab, setLibraryTab] = useState<LibraryTab | "Código">("Componentes");
-  const [sketch, setSketch] = useState(`void setup() {\n  pinMode(13, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(13, HIGH);\n  delay(500);\n  digitalWrite(13, LOW);\n  delay(500);\n}`);
+  const [sketch, setSketch] = useState(initialSketch);
   const [sketchBoard, setSketchBoard] = useState<"arduino-uno-r3" | "esp32-devkit-v1">("arduino-uno-r3");
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [projectName, setProjectName] = useState("");
+  const [projectPanel, setProjectPanel] = useState<"save" | "list" | null>(null);
+  const [projects, setProjects] = useState<{ id: string; nombre: string }[]>([]);
+  const [projectBusy, setProjectBusy] = useState(false);
+  const [projectMessage, setProjectMessage] = useState("");
+  const [projectNeedsLogin, setProjectNeedsLogin] = useState(false);
+  const savedCircuit = useRef<string | null>(null);
   const [sketchRunning, setSketchRunning] = useState(false);
   const [sketchOutput, setSketchOutput] = useState("");
   const [guidedExample, setGuidedExample] = useState<number | null>(null);
@@ -948,6 +984,90 @@ export default function Playground({ courses }: { courses: Course[] }) {
       setSketchRunning(false);
     }
   }
+  async function runProjectAction(action: () => Promise<void>) {
+    setProjectBusy(true);
+    setProjectMessage("");
+    setProjectNeedsLogin(false);
+    try {
+      await action();
+    } catch {
+      setProjectMessage("No se pudo acceder a los proyectos. Intenta de nuevo.");
+    } finally {
+      setProjectBusy(false);
+    }
+  }
+
+  function showProjectError(error: string) {
+    setProjectMessage(error);
+    setProjectNeedsLogin(error.startsWith("Inicia sesión"));
+  }
+
+  function currentCircuit(): SavedCircuit {
+    return { layout: { parts, wires, width: canvasWidth }, sketch, sketchBoard };
+  }
+
+  async function saveCurrentProject() {
+    const circuit = currentCircuit();
+    await runProjectAction(async () => {
+      const response = await saveProject(projectId, projectName, circuit);
+      if ("error" in response && response.error) return showProjectError(response.error);
+      setProjectId(response.id);
+      setProjectName(response.nombre);
+      savedCircuit.current = JSON.stringify(circuit);
+      setProjectPanel(null);
+      setProjectMessage("Proyecto guardado.");
+    });
+  }
+
+  async function showProjects() {
+    setProjectPanel("list");
+    setProjects([]);
+    await runProjectAction(async () => {
+      const response = await listProjects();
+      if ("error" in response && response.error) return showProjectError(response.error);
+      setProjects(response.projects);
+    });
+  }
+
+  function canReplaceProject() {
+    return JSON.stringify(currentCircuit()) === (savedCircuit.current ?? JSON.stringify(initialCircuit))
+      || window.confirm("Tienes cambios sin guardar. ¿Quieres reemplazar el circuito abierto?");
+  }
+
+  function replaceProject(contenido: SavedCircuit, id: string | null, nombre: string) {
+    setEditor({ layout: contenido.layout, past: [], future: [], selectedIds: [] });
+    setSketch(contenido.sketch);
+    setSketchBoard(contenido.sketchBoard);
+    setSketchOutput("");
+    setProjectId(id);
+    setProjectName(nombre);
+    savedCircuit.current = id ? JSON.stringify({
+      layout: { parts: contenido.layout.parts, wires: contenido.layout.wires, width: contenido.layout.width ?? 960 },
+      sketch: contenido.sketch,
+      sketchBoard: contenido.sketchBoard,
+    }) : null;
+    setSelectedWireIds([]);
+    setPendingTerminal(null);
+    setResult(null);
+    setPhoto(null);
+    setShowPhoto(false);
+    setGuidedExample(null);
+    setSelectedExample(null);
+    setProjectPanel(null);
+    setProjectNeedsLogin(false);
+    setProjectMessage(id ? `Proyecto abierto: ${nombre}.` : "");
+  }
+
+  async function loadSavedProject(id: string) {
+    if (!canReplaceProject()) return;
+
+    await runProjectAction(async () => {
+      const response = await openProject(id);
+      if ("error" in response && response.error) return showProjectError(response.error);
+      replaceProject(response.contenido, id, response.nombre);
+    });
+  }
+
   async function importPhoto(file: File) {
     if (file.size > 8 * 1024 * 1024) {
       setMessage("La foto debe pesar 8 MB o menos.");
@@ -1771,12 +1891,18 @@ export default function Playground({ courses }: { courses: Course[] }) {
         <div className="work-topbar">
           <div className="work-title"><span className="live-dot" /> Área de trabajo</div>
           <div className="work-controls">
+            <button type="button" className="import-photo-button" disabled={projectBusy || importing} onClick={() => {
+              setProjectMessage("");
+              setProjectNeedsLogin(false);
+              setProjectPanel("save");
+            }}>Guardar proyecto</button>
+            <button type="button" className="import-photo-button" disabled={projectBusy || importing} onClick={() => void showProjects()}>Mis proyectos</button>
             <input ref={photoInput} type="file" accept=".jpg,.jpeg,.png,.bmp,.webp" hidden onChange={event => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
               if (file) void importPhoto(file);
             }} />
-            <button type="button" className="import-photo-button" disabled={importing} onClick={() => photoInput.current?.click()}>
+            <button type="button" className="import-photo-button" disabled={importing || projectBusy} onClick={() => photoInput.current?.click()}>
               {importing ? "Analizando…" : "Importar foto"}
             </button>
             {/* <button type="button" className="photo-toggle" aria-pressed={showPhoto} disabled={!photo} onClick={() => setShowPhoto(value => !value)}
@@ -1799,6 +1925,33 @@ export default function Playground({ courses }: { courses: Course[] }) {
           </div>
         </div>
 
+        {(projectPanel || projectMessage) && (
+          <div className="project-panel">
+            {projectPanel === "save" && (
+              <form onSubmit={event => { event.preventDefault(); void saveCurrentProject(); }}>
+                <label htmlFor="project-name">Nombre del proyecto</label>
+                <input id="project-name" value={projectName} maxLength={120} required onChange={event => setProjectName(event.target.value)} />
+                <button className="import-photo-button" disabled={projectBusy || importing}>Guardar</button>
+              </form>
+            )}
+            {projectPanel === "list" && (
+              <div>
+                <h2>Mis proyectos</h2>
+                <button type="button" className="import-photo-button" disabled={projectBusy || importing} onClick={() => {
+                  if (canReplaceProject()) replaceProject(initialCircuit, null, "");
+                }}>Nuevo proyecto</button>
+                {projectBusy ? <p>Cargando…</p> : projects.length > 0 ? (
+                  <ul>{projects.map(project => (
+                    <li key={project.id}><button type="button" className="import-photo-button" disabled={importing} onClick={() => void loadSavedProject(project.id)}>{project.nombre}</button></li>
+                  ))}</ul>
+                ) : !projectMessage && <p>Aún no tienes proyectos guardados.</p>}
+              </div>
+            )}
+            {projectMessage && <p role="status">{projectMessage}</p>}
+            {projectNeedsLogin && <a href="/iniciar-sesion" target="_blank" rel="noreferrer">Iniciar sesión en otra pestaña</a>}
+            {projectPanel && <button type="button" className="import-photo-button" disabled={projectBusy} onClick={() => { setProjectPanel(null); setProjectMessage(""); setProjectNeedsLogin(false); }}>Cerrar</button>}
+          </div>
+        )}
         <div className="workspace-body">
         <aside className="library-sidebar" aria-label="Biblioteca del simulador">
           <div className="library-tabs" role="tablist" aria-label="Biblioteca">

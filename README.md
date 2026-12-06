@@ -1,132 +1,161 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Xirkuitree
 
-## Getting Started
+Xirkuitree es una plataforma web para aprender electrónica mediante prácticas visuales e interactivas. Permite armar circuitos en una protoboard, conectarlos con cables, ejecutar simulaciones y explorar componentes, fallos y modelos 3D.
 
-First, run the development server:
+![Estado](https://img.shields.io/badge/estado-en%20desarrollo-orange)
+![Next.js](https://img.shields.io/badge/Next.js-16-black)
+![React](https://img.shields.io/badge/React-19-61DAFB)
+![Licencia](https://img.shields.io/badge/licencia-MIT-blue)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Funciones principales
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Simulador de circuitos:** coloca componentes y cables sobre una protoboard y ejecuta cálculos del circuito.
+- **Catálogo de componentes:** consulta fichas, terminales, orientaciones, coordenadas y vistas 2D/3D.
+- **Análisis de fallos:** observa efectos como circuitos abiertos, cortocircuitos, LEDs defectuosos y resistencias quemadas.
+- **Chip local:** propone proyectos, genera montajes sencillos y responde preguntas mediante Ollama.
+- **Importación de protoboards:** procesa fotografías para reconocer componentes y su ubicación.
+- **Cursos y favoritos:** consulta lecciones educativas y guarda cursos asociados a una cuenta.
+- **Cuentas locales:** registra usuarios y conserva proyectos y favoritos en MySQL.
 
-## Configuración local de cuentas
+## Tecnologías
 
-Para una instalación nueva, abre [database/circuitos.sql](database/circuitos.sql) en MySQL Workbench, sustituye `CAMBIA_ESTA_CLAVE` por tu contraseña local y ejecuta el script con tu cuenta administradora. Usa esa contraseña en `DB_PASSWORD`.
+- Next.js 16 y React 19
+- TypeScript
+- Tailwind CSS
+- Three.js
+- avr8js
+- MySQL
+- Ollama
+- Python 3.12 para la importación de imágenes y los experimentos DINOv2
 
-Copia `.env.example` a `.env` en la raíz del proyecto. Rellena `DB_USER` y `DB_PASSWORD` con tus credenciales locales y ajusta el host, el puerto o el nombre de la base si son distintos. Ejecuta `npm ci` y luego `npm run dev` para probar el registro y el inicio de sesión. Git ignora el `.env` con las credenciales.
+## Requisitos
 
-## Identificar proyectos con Chip
+Requisitos esenciales:
 
-Las sugerencias de proyectos requieren Ollama ejecutándose localmente. Descarga el modelo predeterminado:
+- Node.js 20 o posterior
+- npm
+- MySQL
 
-```sh
-ollama pull llama3.1:8b
-```
+Requisitos opcionales según la función:
 
-Chip usa `llama3.1:8b` por defecto y puede tardar varios minutos en equipos con CPU. Para elegir otro modelo, define `OLLAMA_MODEL` en `.env.local` en la raíz del proyecto (por ejemplo, `OLLAMA_MODEL=llama3.2:1b`) y reinicia el servidor de Next.js.
+- Ollama para las funciones de Chip
+- Python 3.12 para importar protoboards o ejecutar los experimentos DINOv2
 
-## Preguntas generales a Chip
+## Instalación
 
-Las preguntas generales usan Ollama local con `llama3.2:1b` por defecto. Descárgalo con `ollama pull llama3.2:1b`; para usar otro modelo, define `OLLAMA_CHAT_MODEL` en `.env.local`.
+1. Clona el repositorio e instala las dependencias:
 
-## Armar circuitos con Chip
-
-En `/simulador`, escribe qué componentes quieres conectar. Chip arma localmente circuitos sencillos en serie, como un LED con switch o dos resistencias. Para una topología más compleja, te pedirá detalles en lugar de esperar a que Ollama termine.
-
-## Importar fotos de protoboard
-
-Instala Python 3.12 o posterior. Para preparar la importación de fotos, ejecuta estos comandos desde la raíz del repositorio:
-
-```sh
+```powershell
+git clone https://github.com/CesarOliva/Xirkuitree.git
+cd Xirkuitree
 npm install
-npm run setup:protoboard
+```
+
+2. Configura MySQL.
+
+Abre `database/circuitos.sql` en MySQL Workbench o ejecuta el script con una cuenta administradora. Sustituye `CAMBIA_ESTA_CLAVE` por una contraseña local antes de ejecutarlo.
+
+3. Crea el archivo de entorno:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Completa los datos de MySQL:
+
+```dotenv
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=circuitos
+DB_USER=circuitos_app
+DB_PASSWORD=tu_contrasena
+```
+
+4. Inicia el entorno de desarrollo:
+
+```powershell
 npm run dev
 ```
 
-El comando `setup:protoboard` crea o reutiliza `protoboard_mapper/.venv`, instala las dependencias de `protoboard_mapper/requirements.txt` y carga Grounding DINO para descargar sus pesos antes de importar una foto. La primera preparación requiere internet y puede tardar varios minutos. Puedes volver a ejecutar el comando si se interrumpe o si cambian las dependencias. El entorno y los pesos se guardan localmente. Para usar el simulador sin importar fotos, basta con `npm install` y `npm run dev`.
+Abre `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Funciones opcionales
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Chip con Ollama
 
-## Coordenadas del simulador
-
-En `/componentes/coordenadas` se puede consultar el mapa de cada componente, con sus cuatro esquinas, centro y terminales. Las coordenadas se derivan de `src/components/simulador/layout.ts`, la geometría compartida por las vistas isométrica y 3D. El origen `(0, 0)` está en el centro del protoboard y las medidas son unidades del modelo, no milímetros calibrados.
-## Experimentos DINOv2
-
-En Windows, crea un entorno con Python 3.12 e instala las dependencias desde la raíz del proyecto:
+Instala [Ollama](https://ollama.com/) y descarga los modelos usados por el proyecto:
 
 ```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r src\app\experiments\requirements.txt
+ollama pull llama3.1:8b
+ollama pull llama3.2:1b
 ```
 
-### Comparar dos imágenes
+Puedes sustituir los modelos desde `.env.local`:
 
-El script `src\app\experiments\dinov2\compare_pair.py` compara dos imágenes usando DINOv2 ViT-S/14. Imprime la similitud coseno de las representaciones globales y una comparación adicional por parches. Los valores son índices de similitud, no porcentajes ni probabilidades.
+```dotenv
+OLLAMA_MODEL=llama3.1:8b
+OLLAMA_CHAT_MODEL=llama3.2:1b
+```
+
+Los modelos grandes pueden tardar varios minutos en equipos con CPU.
+
+### Importar fotografías de protoboard
+
+Desde la raíz del proyecto, prepara el entorno de Python:
 
 ```powershell
-.\.venv\Scripts\python.exe src\app\experiments\dinov2\compare_pair.py "C:\ruta\a\imagen1.jpg" "C:\ruta\a\imagen2.jpg"
+npm run setup:protoboard
 ```
 
-La primera ejecución descarga el código y los pesos de DINOv2 mediante `torch.hub`. Para comparar componentes, conviene usar fotos o recortes con encuadre similar: la comparación por parches empareja regiones que ocupan la misma posición y ambas medidas pueden verse afectadas por el fondo, la iluminación y la orientación.
+El comando crea `protoboard_mapper/.venv`, instala sus dependencias y prepara Grounding DINO. La primera ejecución necesita conexión a Internet para descargar sus pesos.
 
-### Primer paso: clases del dataset
+Para usar solamente el simulador no es necesario preparar Python.
 
-La primera versión del clasificador usará dos clases:
+## Comandos
+
+| Comando | Descripción |
+| --- | --- |
+| `npm run dev` | Inicia el servidor de desarrollo |
+| `npm run build` | Compila la aplicación para producción |
+| `npm run start` | Inicia la compilación de producción |
+| `npm run lint` | Ejecuta ESLint |
+| `npm run setup:protoboard` | Prepara la integración de importación de fotografías |
+
+## Rutas principales
+
+| Ruta | Contenido |
+| --- | --- |
+| `/` | Página principal |
+| `/simulador` | Playground y montaje de circuitos |
+| `/componentes` | Catálogo de componentes |
+| `/componentes/3d` | Explorador de modelos 3D |
+| `/componentes/fallos` | Catálogo de fallos |
+| `/componentes/coordenadas` | Coordenadas de la geometría |
+| `/cursos` | Cursos y lecciones |
+| `/crear-cuenta` | Registro de usuario |
+| `/iniciar-sesion` | Inicio de sesión |
+
+## Estructura del proyecto
 
 ```text
-src\app\experiments\dinov2\dataset\
-├── train\
-│   ├── led\
-│   └── no_led\
-├── validation\
-│   ├── led\
-│   └── no_led\
-└── test\
-    ├── led\
-    └── no_led\
+src/
+├── app/              # App Router, páginas y rutas API
+├── components/       # Componentes reutilizables y visualización
+├── content/          # Contenido estático de cursos y componentes
+└── lib/              # Sesiones, base de datos y utilidades
+database/             # Esquema y usuario de MySQL
+protoboard_mapper/    # Procesamiento Python de imágenes
+simulacion/           # Biblioteca TypeScript de simulación
+public/               # Recursos públicos e iconografía
 ```
 
-Coloca en `led` fotografías de LEDs y en `no_led` fotografías de componentes u objetos que no sean LEDs. Mantén separadas las imágenes de entrenamiento, validación y prueba; no copies la misma imagen a más de una partición. Conviene comenzar con imágenes recortadas donde aparezca principalmente un solo componente.
+## Seguridad local
 
-### Entrenar y usar el clasificador
+- No publiques credenciales de MySQL ni modelos locales.
+- Git ignora `.env` y `.env.local`.
+- Sustituye siempre `CAMBIA_ESTA_CLAVE` antes de crear el usuario de base de datos.
+- Chip y la importación de imágenes usan recursos locales; revisa los datos enviados por las rutas API antes de exponer el servidor.
 
-El clasificador usa embeddings congelados de DINOv2 y una regresión logística. Selecciona la regularización con `validation`, vuelve a ajustar con `train` y `validation`, y reporta el resultado final usando `test`.
+## Licencia
 
-```powershell
-.\.venv\Scripts\python.exe src\app\experiments\dinov2\train_classifier.py
-```
-
-El modelo queda en `src\app\experiments\dinov2\models\led_classifier.joblib`. Los embeddings de train, validation y test, junto con sus etiquetas, particiones y rutas, quedan en `src\app\experiments\dinov2\models\led_embeddings.npz`. El entrenamiento excluye de validation/test imágenes cuyo contenido sea idéntico al de una partición anterior y muestra cuáles excluyó.
-
-Para clasificar una imagen:
-
-```powershell
-.\.venv\Scripts\python.exe src\app\experiments\dinov2\predict_image.py "C:\ruta\a\componente.jpg"
-```
-
-Usa imágenes diferentes para `train`, `validation` y `test`; no ajustes el modelo basándote en el resultado de `test`.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Este proyecto se distribuye bajo la licencia MIT. Consulta [LICENSE](LICENSE).

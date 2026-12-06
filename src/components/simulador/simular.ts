@@ -84,7 +84,7 @@ for (const spec of Object.values(COMPONENT_SPECS)) {
 }
 
 /** Union-find over terminal keys: a breadboard hole stands for its whole strip. */
-function redes(parts: Part[], wires: Array<Pick<Wire, "from" | "to">>) {
+function redes(parts: Array<{ id: string; kind: string }>, wires: Array<Pick<Wire, "from" | "to">>) {
   const boards = new Set(parts.filter((part) => part.kind === "breadboard").map((part) => part.id));
   const key = ({ componentId, terminalId }: TerminalRef) =>
     JSON.stringify(boards.has(componentId) ? [componentId, "strip", BB_HOLE.get(terminalId)!.strip] : [componentId, terminalId]);
@@ -102,7 +102,7 @@ function redes(parts: Part[], wires: Array<Pick<Wire, "from" | "to">>) {
 
 // The protoboard isn't simulated as a part: every terminal wired into the same strip, or straight to another, is one node,
 // and the circuit gets the connections that join each node's terminals. `incluidas` limits it to the parts being solved.
-export function netlist(parts: Part[], wires: Array<Pick<Wire, "from" | "to">>, incluidas?: ReadonlySet<string>) {
+export function netlist(parts: Array<{ id: string; kind: string }>, wires: Array<Pick<Wire, "from" | "to">>, incluidas?: ReadonlySet<string>) {
   const { boards, key, find } = redes(parts, wires);
   const terminals = new Map<string, TerminalRef>();
   for (const wire of wires) {
@@ -129,7 +129,7 @@ const ORDEN = { error: 0, advertencia: 1, info: 2 } as const;
  * `Aviso`, and each separate circuit with its own battery is solved on its own, so one bad part
  * doesn't take the rest down.
  */
-export function simularCircuito(parts: Part[], wires: Wire[], failures: Record<string, FalloAutomatico> = {}): Simulacion {
+export function simularCircuito(parts: Part[], wires: Array<Pick<Wire, "from" | "to">>, failures: Record<string, FalloAutomatico> = {}): Simulacion {
   try {
     const { key, find, conectados } = redes(parts, wires);
     const netDe = (componentId: string, terminalId: string) => {

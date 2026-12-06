@@ -23,7 +23,7 @@ import {
 } from "@simulacion/index";
 import type { Jumper, Locate, Placed } from "./simulador3d/circuit";
 import type { Mount } from "./simulador3d/model";
-import { detectarFalloAutomatico, estadoLed, type FalloAutomatico } from "@/data/componentSpecs";
+import { detectarFalloAutomatico, estadoLed, type ComponentKind, type FalloAutomatico } from "@/data/componentSpecs";
 import type { Course } from "@/content";
 import { BB_COLUMNS, BB_H, BB_HOLE, BB_HOLES, BB_LABEL_X, BB_LETTERS, BB_NUMBER_Y, BB_PITCH, BB_RAIL_LINES, BB_W, PLAYGROUND_PIN_POSITIONS, bbX, bbY, holeName, stripBox } from "./breadboard";
 import { PartPicture } from "./part-picture";
@@ -107,6 +107,8 @@ const COMPONENT_SCALE = 0.325;
 const SNAP_DISTANCE = BB_PITCH * (2 / 3);
 const CONTACT_DISTANCE = BB_PITCH * 0.25;
 const isBoard = (kind: Kind) => kind === "arduino-uno-r3" || kind === "esp32-devkit-v1";
+const isSimulatablePart = (part: Part): part is Part & { kind: ComponentKind } =>
+  !isBoard(part.kind) && part.kind !== "microchip";
 const mappedTerminal = (id: string, kind: string, index: number, anchorY: number, labelY?: number, anchorX?: number): TerminalSpec => {
   const [px, py] = PLAYGROUND_PIN_POSITIONS[kind][index];
   const x = px / COMPONENT_SCALE;
@@ -477,7 +479,7 @@ function createComponent(part: Part) {
 }
 
 function solveCircuit(parts: Part[], wires: Wire[], failures: Record<string, FalloAutomatico> = {}): Result {
-  const electricalParts = parts.filter(part => !isBoard(part.kind) && part.kind !== "microchip");
+  const electricalParts = parts.filter(isSimulatablePart);
   const { result, avisos } = simularCircuito(electricalParts, [...wires, ...contactsOnBoard(parts)], failures);
   return result ?? { success: false, nodes: [], components: [], errors: avisos.filter(aviso => aviso.nivel === "error").map(aviso => aviso.mensaje) };
 }
@@ -736,6 +738,8 @@ export default function Playground({ courses }: { courses: Course[] }) {
   const canvasPinch = useRef<{ distance: number; scale: number; anchor: CanvasPoint } | null>(null);
   const canvasPan = useRef<{ pointerId: number; startX: number; startY: number; centerX: number; centerY: number; horizontalOnly: boolean; active: boolean } | null>(null);
   const selected = selectedIds.length === 1 ? parts.find(part => part.id === selectedIds[0]) ?? null : null;
+  const selectedResult = selected ? result?.components.find(component => component.componentId === selected.id) : undefined;
+  const selectedFailure = selected ? result?.automaticFailures?.[selected.id] as FalloAutomatico | undefined : undefined;
   const canvasViewWidth = canvasWidth / canvasZoom.scale;
   const canvasViewHeight = 560 / canvasZoom.scale;
   const canvasViewX = Math.max(0, Math.min(canvasWidth - canvasViewWidth, canvasZoom.centerX - canvasViewWidth / 2));
@@ -1059,7 +1063,7 @@ export default function Playground({ courses }: { courses: Course[] }) {
             vertical: kind === "resistor" && vertical,
             photo: { board: board.id, x: localX, y: localY, confidence, samType },
           };
-          next.push(mountImportedPart(part, board));
+          next.push(mountImportedPart(part, board, width));
         }
         const imported = Array.from(connections, ([key, { from, to, route, color }]) => ({
           id: `${boards[0].id}/${key}`,

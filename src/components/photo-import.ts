@@ -27,6 +27,7 @@ export type PhotoAnalysis<Wire = PhotoWire> = {
   image?: { width: number; height: number };
   homography?: number[][]; // píxeles de la foto -> píxeles del tablero rectificado
   rectified?: { width: number; height: number };
+  holes?: Record<string, PhotoPoint>;
   components: LocalDetection[];
   wires?: Wire[];
   error?: string;
@@ -40,6 +41,12 @@ export function splitPhotoHole(id: string, columnsPerBoard: number, totalColumns
   return { section: Math.floor(column / columnsPerBoard), hole: `${match[1]}${column % columnsPerBoard + 1}` };
 }
 
+export function retainedPhotoColumns(total: number, columnsPerBoard: number, usedSections: Iterable<number>) {
+  const complete = Math.floor(total / columnsPerBoard);
+  if (complete === 0 || total % columnsPerBoard === 0) return total;
+  return [...usedSections].some(section => section >= complete) ? total : complete * columnsPerBoard;
+}
+
 export function photoColumn(x: number, columns: number[]) {
   const right = columns.findIndex(center => center > x);
   if (right === 0) return 0;
@@ -47,7 +54,7 @@ export function photoColumn(x: number, columns: number[]) {
   return right - 1 + (x - columns[right - 1]) / (columns[right] - columns[right - 1]);
 }
 
-type LocalDetection = { x: number; y: number; label: string; box?: [number, number, number, number]; vertical?: boolean };
+type LocalDetection = { x: number; y: number; label: string; box?: [number, number, number, number]; vertical?: boolean; external?: boolean; dipPackage?: boolean };
 
 // Información que acompaña a cada pieza importada de una foto.
 export type PhotoMeta = {
@@ -57,9 +64,10 @@ export type PhotoMeta = {
   confidence: number | null; // null = sin clasificar
   samType?: string;
   corrected?: boolean;
+  external?: boolean;
 };
 
-export type DetectedPart = { x: number; y: number; kind: string; confidence: number | null; samType?: string; vertical?: boolean };
+export type DetectedPart = { x: number; y: number; kind: string; confidence: number | null; samType?: string; vertical?: boolean; external?: boolean };
 
 // Tipos de SAM/clasificador -> tipos del simulador. Los que no aparecen (wire, background) se ignoran.
 const SAM_TO_KIND: Record<string, string> = {
@@ -75,6 +83,7 @@ const SAM_TO_KIND: Record<string, string> = {
 };
 
 const DINO_TO_KIND: Record<string, string> = {
+  "arduino uno": "arduino-uno-r3",
   resistor: "resistor",
   led: "led",
   capacitor: "capacitor",
@@ -127,7 +136,7 @@ export function overlapsWire(item: SamComponent, sam: SamResult, analysis: Photo
 }
 
 function matchLocalResistors(accepted: SamComponent[], analysis: PhotoAnalysis, sx: number, sy: number) {
-  const resistors = analysis.components.filter(item => item.label === "resistor" && item.box);
+  const resistors = analysis.components.filter(item => !item.external && item.label === "resistor" && item.box);
   const used = new Set<LocalDetection>();
   const matched = new Map<number, LocalDetection>();
   for (const { id, bbox: [x, y, width, height] } of accepted.filter(item => item.type === "resistor")) {
@@ -147,19 +156,38 @@ function matchLocalResistors(accepted: SamComponent[], analysis: PhotoAnalysis, 
   return { used, matched };
 }
 
+function acceptedSamComponents(sam: SamResult, analysis: PhotoAnalysis, sx: number, sy: number) {
+  const controllers = analysis.components.filter(item => item.label === "arduino uno" && item.external && item.box);
+  const packages = analysis.components.filter(item => item.dipPackage && item.box);
+  return sam.components.filter(item => {
+    if (!SAM_TO_KIND[item.type] || (item.type_confidence ?? item.confidence) < MIN_CONFIDENCE
+      || overlapsWire(item, sam, analysis)) return false;
+    const [x, y, width, height] = item.bbox;
+    const cx = (x + width / 2) * sx;
+    const cy = (y + height / 2) * sy;
+    if (item.type !== "ic" && packages.some(({ box }) =>
+      box && cx >= box[0] && cx <= box[2] && cy >= box[1] && cy <= box[3])) return false;
+    // Chips and other parts mounted on the controller are already represented by it.
+    return !controllers.some(({ box: [left, top, right, bottom] = [0, 0, 0, 0] }) =>
+      cx >= left && cx <= right && cy >= top && cy <= bottom);
+  });
+}
+
 export function complementaryDetections(sam: SamResult, analysis: PhotoAnalysis): LocalDetection[] {
   if (!analysis.image) return [];
   const sx = analysis.image.width / sam.image.width;
   const sy = analysis.image.height / sam.image.height;
-  const accepted = sam.components.filter(item => SAM_TO_KIND[item.type]
-    && (item.type_confidence ?? item.confidence) >= MIN_CONFIDENCE && !overlapsWire(item, sam, analysis));
+  const accepted = acceptedSamComponents(sam, analysis, sx, sy);
   const { used } = matchLocalResistors(accepted, analysis, sx, sy);
   return analysis.components.filter(item => {
-    if (item.label === "resistor") return Boolean(item.box) && !used.has(item);
-    if (!item.box || !["integrated circuit", "switch", "push button", "transistor", "buzzer"].includes(item.label)) return false;
+    if (item.external && item.label === "arduino uno") return true;
+    if (item.external && !item.box) return false;
+    if (!item.external && item.label === "resistor") return Boolean(item.box) && !used.has(item);
+    if (!item.box || (!item.external && !["led", "capacitor", "integrated circuit", "switch", "push button", "transistor", "buzzer"].includes(item.label))) return false;
     const [left, top, right, bottom] = item.box;
     const area = (right - left) * (bottom - top);
-    return area > 0 && !accepted.some(({ bbox: [x, y, width, height] }) => {
+    return area > 0 && !accepted.some(({ type, bbox: [x, y, width, height] }) => {
+      if (item.dipPackage && type !== "ic") return false;
       const overlapWidth = Math.min(right, (x + width) * sx) - Math.max(left, x * sx);
       const overlapHeight = Math.min(bottom, (y + height) * sy) - Math.max(top, y * sy);
       return overlapWidth > 0 && overlapHeight > 0
@@ -177,8 +205,7 @@ export function projectSamComponents(sam: SamResult, analysis: PhotoAnalysis): D
   if (!sameShape) return null;
   const sx = image.width / sam.image.width;
   const sy = image.height / sam.image.height;
-  const accepted = sam.components.filter(item => SAM_TO_KIND[item.type]
-    && (item.type_confidence ?? item.confidence) >= MIN_CONFIDENCE && !overlapsWire(item, sam, analysis));
+  const accepted = acceptedSamComponents(sam, analysis, sx, sy);
   const { matched } = matchLocalResistors(accepted, analysis, sx, sy);
   const parts: DetectedPart[] = [];
   for (const item of accepted) {
@@ -191,7 +218,11 @@ export function projectSamComponents(sam: SamResult, analysis: PhotoAnalysis): D
     const local = matched.get(item.id);
     const x = local?.x ?? (rx / rectified.width - 0.5);
     const y = local?.y ?? (ry / rectified.height - 0.5);
-    if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 0.52 || Math.abs(y) > 0.52) continue; // fuera del protoboard
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (Math.abs(x) > 0.52 || Math.abs(y) > 0.52) {
+      parts.push({ x: px / image.width - 0.5, y: py / image.height - 0.5, kind, confidence, samType: item.sam_type ?? item.type, external: true });
+      continue;
+    }
     const outline = item.mask_polygon?.length ? item.mask_polygon : [[bx, by], [bx + bw, by], [bx, by + bh], [bx + bw, by + bh]];
     const projected = outline.map(([u, v]) => projectPhotoPoint(u * sx, v * sy, H));
     const extent = (axis: number) => Math.max(...projected.map(point => point[axis])) - Math.min(...projected.map(point => point[axis]));

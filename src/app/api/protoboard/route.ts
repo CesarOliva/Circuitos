@@ -42,7 +42,7 @@ export async function POST(request: Request) {
       env: { ...process.env, HF_HUB_OFFLINE: "1", PYTHONIOENCODING: "utf-8" },
     });
     const result = JSON.parse(stdout);
-    return Response.json(result, { status: result.error ? 422 : 200 });
+    return Response.json(result, { status: result.error && !result.components?.length ? 422 : 200 });
   } catch (error) {
     console.error("Error al ejecutar el analizador de protoboard", error);
     return Response.json(

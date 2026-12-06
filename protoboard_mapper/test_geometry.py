@@ -9,12 +9,14 @@ from PIL import Image
 
 from analyze import (
     Detection,
+    PROMPTS,
     align_short_rail_pair,
     box_keypoints,
     calibrate_rail_holes,
     calibrate_terminal_holes,
     canonical_label,
     detect_board_corners,
+    detect_dip_packages,
     detect_pin_headers,
     detect_wires,
     separate_touching_wires,
@@ -22,6 +24,7 @@ from analyze import (
     is_board_sized,
     is_resistor_group,
     is_rail_sized_resistor,
+    improves_wiring,
     merge_detail_detections,
     order_corners,
     process_image,
@@ -32,10 +35,28 @@ from analyze import (
     wide_rail_bridges,
     wide_terminal_grid,
     wire_hole_at,
+    wiring_evidence,
 )
 
 
 class CoordinateMappingTests(unittest.TestCase):
+    def test_alternate_calibration_preserves_supported_wire_connections(self):
+        evidence = wiring_evidence([
+            {"fromHole": "a1", "toHole": "b2"},
+            {"fromHole": "b2", "toHole": "a1"},
+            {"fromHole": "j8", "toHole": "bottom-8"},
+            {"fromHole": None, "toHole": "a1"},
+            {"fromHole": "a2", "toHole": "a2"},
+        ])
+        self.assertEqual(evidence, (2, 1))
+        self.assertFalse(improves_wiring(evidence, (1, 1)))
+        self.assertFalse(improves_wiring(evidence, (5, 0)))
+        self.assertFalse(improves_wiring(evidence, (3, 1)))
+        self.assertTrue(improves_wiring(evidence, (3, 2)))
+
+    def test_arduino_prompt_does_not_change_the_board_and_component_search(self):
+        self.assertNotIn("arduino", " ".join(PROMPTS).lower())
+
     def test_aligns_a_short_rail_pair_only_if_both_alternatives_are_near(self):
         holes = {"top+1": np.array([25, 54]), "top+2": np.array([50, 54])}
         wires = [
@@ -142,9 +163,84 @@ class CoordinateMappingTests(unittest.TestCase):
             self.assertAlmostEqual(jumper["from"]["x"], jumper["to"]["x"], delta=0.035)
             self.assertLess(jumper["from"]["x"], -0.15)
 
+            controller = Detection("arduino uno", 0.7, (600, 100, 790, 370))
+            wrong_label = Detection("arduino uno", 0.8, (290, 7, 572, 440))
+            image[100:370, 600:790] = (20, 98, 127)
+            Image.fromarray(image).save(path)
+            with patch("analyze.detect_objects", return_value=[wrong_label, controller]):
+                result = process_image(path, None, None, None, 0.22, 400, 230, None)
+            self.assertTrue(result["breadboard"])
+            external, = [part for part in result["components"] if part.get("external")]
+            self.assertEqual(external["box"], controller.box)
+
             board[:] = (215, 215, 210)
             Image.fromarray(image).save(path)
             self.assertFalse(process_image(path, None, None, None, 0.22, 400, 230, None)["breadboard"])
+
+    def test_imports_wide_board_on_colored_background_with_external_arduino(self):
+        image = np.full((440, 800, 3), (104, 115, 54), dtype=np.uint8)
+        board = image[65:275, 90:720]
+        board[:] = (226, 224, 206)
+        for y in (10, 193):
+            cv2.line(board, (16, y), (614, y), (190, 88, 82), 2)
+        for y in (45, 55, 65, 75, 85, 120, 130, 140, 150, 160):
+            for x in range(22, 615, 10):
+                cv2.rectangle(board, (x - 2, y - 2), (x + 2, y + 2), (50, 50, 45), -1)
+        arduino = Detection("arduino uno", 0.8, (250, 290, 410, 420))
+        image[290:420, 250:410] = (20, 98, 127)
+        with TemporaryDirectory() as directory, patch("analyze.detect_objects", return_value=[arduino]):
+            path = Path(directory) / "colored.png"
+            Image.fromarray(image).save(path)
+            result = process_image(path, None, None, None, 0.22, 400, 230, None)
+            self.assertTrue(result["breadboard"])
+            external, = [part for part in result["components"] if part.get("external")]
+            self.assertEqual(external["label"], arduino.label)
+            self.assertEqual(external["box"], arduino.box)
+
+            board[:] = (104, 115, 54)
+            Image.fromarray(image).save(path)
+            result = process_image(path, None, None, None, 0.22, 400, 230, None)
+            self.assertFalse(result["breadboard"])
+            self.assertEqual(result["components"], [external])
+
+    def test_uses_vertical_rails_on_low_contrast_background(self):
+        image = np.full((380, 260, 3), 247, dtype=np.uint8)
+        cv2.line(image, (52, 52), (52, 328), (239, 167, 165), 2)
+        cv2.line(image, (204, 52), (204, 328), (166, 195, 237), 2)
+        corners = detect_board_corners(image, (45, 35, 215, 345))
+        np.testing.assert_allclose(corners, [[45, 35], [215, 35], [215, 345], [45, 345]], atol=2)
+
+    def test_does_not_promote_generic_or_weak_controller_proposals(self):
+        self.assertEqual(canonical_label("Arduino Uno circuit board"), "arduino uno")
+        for label in ("blue microcontroller development board", "microcontroller development board",
+                      "Arduino board", "Arduino Nano"):
+            with self.subTest(label=label):
+                self.assertIsNone(canonical_label(label))
+
+        image = np.full((320, 560, 3), (236, 235, 230), dtype=np.uint8)
+        image[65:240, 55:345] = (190, 185, 174)
+        image[:, 470:560] = (20, 98, 127)
+        corners = np.float32([[55, 65], [345, 65], [345, 240], [55, 240]])
+        proposals = [
+            Detection("arduino uno", 0.34, (370, 70, 530, 210)),
+            Detection("arduino uno", 0.81, (365, 70, 465, 210)),
+            Detection("arduino uno", 0.78, (70, 70, 355, 245)),
+            Detection("arduino uno", 0.90, (470, 0, 560, 320)),
+            Detection("arduino uno", 0.90, (480, 20, 520, 80)),
+            Detection("microcontroller development board", 0.91, (380, 80, 540, 220)),
+        ]
+        with (
+            TemporaryDirectory() as directory,
+            patch("analyze.detect_objects", return_value=[]),
+            patch("analyze.find_board_by_contours", return_value=corners),
+            patch("analyze.detect_external_arduinos", return_value=proposals) as fallback,
+        ):
+            path = Path(directory) / "no-arduino.png"
+            Image.fromarray(image).save(path)
+            result = process_image(path, None, object(), None, 0.22, 400, 230, None)
+        fallback.assert_called_once()
+        self.assertTrue(result["breadboard"])
+        self.assertEqual(result["components"], [])
 
     def test_pairs_crossing_wires_from_the_visible_strands(self):
         mask = np.zeros((70, 200), dtype=np.uint8)
@@ -201,6 +297,22 @@ class CoordinateMappingTests(unittest.TestCase):
         np.testing.assert_allclose(holes["top-30"], [741, 31], atol=1)
         np.testing.assert_allclose(holes["bottom-30"], [741, 403], atol=1)
         self.assertNotIn("top+7", holes)
+
+    def test_wide_board_snaps_jumpers_to_rails_and_finds_a_dip(self):
+        image = np.full((460, 800, 3), 225, dtype=np.uint8)
+        columns = np.arange(42, 770, 12)
+        for y, color in ((382, (20, 120, 235)), (444, (235, 20, 25))):
+            cv2.line(image, (24, y), (775, y), color, 3)
+        for y in (110, 132, 154, 176, 198, 262, 284, 306, 328, 350, 403, 423):
+            for x in columns:
+                cv2.rectangle(image, (x - 3, y - 3), (x + 3, y + 3), (40, 40, 40), -1)
+        cv2.line(image, (78, 350), (78, 403), (235, 20, 25), 7)
+        cv2.rectangle(image, (180, 209), (330, 244), (32, 32, 32), -1)
+
+        photo = Image.fromarray(image)
+        wires = detect_wires(photo, [], (columns, 0.0))
+        self.assertIn({"j4", "bottom-4"}, [{wire["fromHole"], wire["toHole"]} for wire in wires])
+        self.assertEqual([item.label for item in detect_dip_packages(photo, 12)], ["integrated circuit"])
 
     def test_uses_rail_marks_when_board_outline_blends_into_background(self):
         image = np.full((240, 400, 3), 225, dtype=np.uint8)

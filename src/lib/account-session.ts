@@ -28,13 +28,17 @@ export async function setSessionCookie(token: string) {
   });
 }
 
-export async function signedInEmail() {
+export async function signedInAccount() {
   const token = (await cookies()).get(sessionCookie)?.value;
   if (!token) return null;
 
-  const [rows] = await accountDb().execute<(RowDataPacket & { email: string })[]>(
-    "SELECT u.email FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token_hash = ?",
+  const [rows] = await accountDb().execute<(RowDataPacket & { id: string; email: string })[]>(
+    "SELECT CAST(u.id AS CHAR) AS id, u.email FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token_hash = ?",
     [sessionHash(token)],
   );
-  return rows[0]?.email ?? null;
+  return rows[0] ?? null;
+}
+
+export async function signedInEmail() {
+  return (await signedInAccount())?.email ?? null;
 }

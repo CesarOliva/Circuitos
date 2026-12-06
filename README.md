@@ -18,6 +18,8 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 ## Configuración local de cuentas
 
+Para una instalación nueva, abre [database/circuitos.sql](database/circuitos.sql) en MySQL Workbench, sustituye `CAMBIA_ESTA_CLAVE` por tu contraseña local y ejecuta el script con tu cuenta administradora. Usa esa contraseña en `DB_PASSWORD`.
+
 Copia `.env.example` a `.env` en la raíz del proyecto. Rellena `DB_USER` y `DB_PASSWORD` con tus credenciales locales y ajusta el host, el puerto o el nombre de la base si son distintos. Ejecuta `npm ci` y luego `npm run dev` para probar el registro y el inicio de sesión. Git ignora el `.env` con las credenciales.
 
 ## Identificar proyectos con Chip

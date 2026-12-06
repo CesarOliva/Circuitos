@@ -4,6 +4,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { content, findCourse } from "@/content";
 import { CourseArt } from "@/components/cursos/course-art";
+import { FavoriteButton } from "@/components/cursos/favorite-button";
+import { signedInAccount } from "@/lib/account-session";
+import { courseFavorites } from "@/lib/course-favorites";
 import "@/components/cursos/cursos.css";
 
 export async function generateStaticParams() {
@@ -18,6 +21,8 @@ export async function generateMetadata({ params }: PageProps<"/cursos/[curso]">)
 export default async function CursoPage({ params }: PageProps<"/cursos/[curso]">) {
   const course = await findCourse((await params).curso);
   if (!course) notFound();
+  const account = await signedInAccount();
+  const favorite = account ? (await courseFavorites(account.id)).has(`${course.subjectSlug}/${course.slug}`) : false;
 
   return (
     <main className="edu edu-course">
@@ -31,6 +36,8 @@ export default async function CursoPage({ params }: PageProps<"/cursos/[curso]">
             <span>{course.lessonCount} lecciones</span>
             <span>{course.duration}</span>
           </div>
+          {account ? <FavoriteButton subject={course.subjectSlug} course={course.slug} favorite={favorite} />
+            : <Link className="course-favorite-button" href="/iniciar-sesion">Inicia sesión para guardar el curso</Link>}
         </div>
         <CourseArt kind={course.art} label={course.title} />
       </header>

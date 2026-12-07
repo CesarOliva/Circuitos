@@ -2552,7 +2552,17 @@
   text-decoration: none;
 }
 
-.course-favorite-button[aria-current="page"],
+.course-saved-nav .course-favorite-button {
+  border-color: transparent;
+  border-radius: 999px;
+}
+
+.course-favorite-button[aria-current="page"] {
+  background: rgb(var(--brand-rgb) / 14%);
+  color: var(--brand);
+  box-shadow: inset 0 0 0 1px rgb(var(--brand-rgb) / 40%);
+}
+
 .course-favorite-button[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent-ink);

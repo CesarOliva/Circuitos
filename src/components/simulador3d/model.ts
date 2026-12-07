@@ -559,7 +559,8 @@ export function buildModel(spec: ModelSpec, palette: Palette, mount: Mount = "bo
       prism(hexagon(0, cy, 4.6), 9, 1.8, M.steel, 0.2);
       cylinder(0, cy, 3.2, 10.8, 4.2, M.steel, 32);
       const tilt = props.closed ? 0.42 : -0.42;
-      lathe([[0, 1.6], [1.2, 1.6], [1.2, 1.1], [9, 0.8], [9.4, 1.05], [10.2, 1.3], [11, 1.05], [11.4, 0.3]], [0, cy, 15], [tilt, 0, 1], M.steel, 32);
+      const lever = lathe([[0, 1.6], [1.2, 1.6], [1.2, 1.1], [9, 0.8], [9.4, 1.05], [10.2, 1.3], [11, 1.05], [11.4, 0.3]], [0, cy, 15], [tilt, 0, 1], M.steel, 32);
+      lever.userData.switchLever = true;
       break;
     }
     case "resistor": {

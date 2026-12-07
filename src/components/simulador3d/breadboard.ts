@@ -7,6 +7,8 @@ export const BREADBOARD_HEIGHT = 10;
 const HEIGHT = BREADBOARD_HEIGHT;
 const HOLE = 3.2;
 const HOLE_DEPTH = 1.6;
+// Keep the print and hole markers apart in the depth buffer at distant camera angles.
+const FACE_LAYER_GAP = 0.1;
 // Printing on the top face, in texture pixels per canvas unit.
 const PRINT = 5;
 const INK = "#5d6066";
@@ -86,7 +88,7 @@ export function buildBreadboard(palette: Palette, scale: number): Built {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   const face = own(new THREE.PlaneGeometry(w, d));
-  face.translate(0, 0, HEIGHT + 0.01);
+  face.translate(0, 0, HEIGHT + FACE_LAYER_GAP);
   const print = new THREE.Mesh(face, own(new THREE.MeshStandardMaterial({ map: texture, transparent: true, depthWrite: false, roughness: 0.62 })));
   print.receiveShadow = true;
   print.raycast = () => {};
@@ -94,7 +96,7 @@ export function buildBreadboard(palette: Palette, scale: number): Built {
 
   // The holes, one instance each, so a hole and its strip can light up on their own.
   const pocket = own(new THREE.BoxGeometry(HOLE, HOLE, HOLE_DEPTH));
-  pocket.translate(0, 0, HEIGHT - HOLE_DEPTH / 2 + 0.02);
+  pocket.translate(0, 0, HEIGHT - HOLE_DEPTH / 2 + 2 * FACE_LAYER_GAP);
   const holes = new THREE.InstancedMesh(pocket, own(new THREE.MeshBasicMaterial({ color: "#ffffff" })), BB_HOLES.length);
   holes.raycast = () => {};
   // Wide invisible targets over every hole, for the pointer.

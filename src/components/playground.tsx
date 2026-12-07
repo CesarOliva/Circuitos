@@ -2,7 +2,6 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type SetStateAction } from "react";
 import dynamic from "next/dynamic";
-import { listProjects, openProject, saveProject } from "@/app/simulador/project-actions";
 import {
   ActiveBuzzer,
   Breadboard,
@@ -35,7 +34,9 @@ import { netlist, simularCircuito } from "./simulador/simular";
 import "./playground.css";
 import "./photo-import.css";
 import { PhotoOverlay } from "./photo-overlay";
-import { analyzeWithSam, complementaryDetections, describeDetection, kindFromDinoLabel, photoColumn, projectSamComponents, retainedPhotoColumns, splitPhotoHole, type DetectedPart, type PhotoAnalysis, type PhotoMeta, type SamResult } from "./photo-import";
+import { ProjectSave } from "./project-save";
+import type { CanvasPoint, CircuitLayout, Kind, OpenedProject, Part, PhotoRoute, SketchBoard, TerminalRef, Wire } from "./playground-circuit";
+import { analyzeWithSam, complementaryDetections, describeDetection, kindFromDinoLabel, photoColumn, projectSamComponents, retainedPhotoColumns, splitPhotoHole, type DetectedPart, type PhotoAnalysis, type SamResult } from "./photo-import";
 
 // three.js only loads once someone opens the 3D view.
 const Circuit3D = dynamic(() => import("./simulador3d/circuit"), {
@@ -43,38 +44,8 @@ const Circuit3D = dynamic(() => import("./simulador3d/circuit"), {
   loading: () => <div className="circuit-3d"><p className="circuit-3d-note">Cargando vista 3D…</p></div>,
 });
 
-type Kind =
-  | "breadboard"
-  | "battery" | "resistor" | "led" | "diode" | "capacitor" | "inductor"
-  | "switch" | "push-button" | "potentiometer" | "ldr" | "ultrasonic"
-  | "dc-motor" | "active-buzzer" | "transistor" | "microchip"  | "arduino-uno-r3" | "esp32-devkit-v1";
-type Part = {
-  id: string;
-  kind: Kind;
-  x: number;
-  y: number;
-  rotation: 0 | 1 | 2 | 3;
-  value: number;
-  on?: boolean;
-  position?: number;
-  polarity?: "NPN" | "PNP";
-  vertical?: boolean;
-  // Presente si la pieza viene de una foto: de dónde salió y con cuánta confianza se identificó.
-  photo?: PhotoMeta;
-  photoColumns?: { start: number; end: number };
-};
-type TerminalRef = { componentId: string; terminalId: string };
-type CanvasPoint = { x: number; y: number };
 type SelectionBox = CanvasPoint & { width: number; height: number };
-type PhotoRoute = { from: CanvasPoint; to: CanvasPoint; via: CanvasPoint[] };
-type Wire = { id: string; from: TerminalRef; to: TerminalRef; photoRoute?: PhotoRoute; color?: string };
 type DirectContact = Pick<Wire, "from" | "to">;
-type CircuitLayout = { parts: Part[]; wires: Wire[]; width?: number };
-export type SavedCircuit = {
-  layout: CircuitLayout;
-  sketch: string;
-  sketchBoard: "arduino-uno-r3" | "esp32-devkit-v1";
-};
 type EditorState = {
   layout: CircuitLayout;
   past: CircuitLayout[];
@@ -202,11 +173,6 @@ const examples = [
 ];
 const initialParts: Part[] = [];
 const initialSketch = `void setup() {\n  pinMode(13, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(13, HIGH);\n  delay(500);\n  digitalWrite(13, LOW);\n  delay(500);\n}`;
-const initialCircuit: SavedCircuit = {
-  layout: { parts: initialParts, wires: [], width: 960 },
-  sketch: initialSketch,
-  sketchBoard: "arduino-uno-r3",
-};
 const photoPartKinds = ["resistor", "led", "diode", "capacitor"] as const;
 
 function photoHole(point: CanvasPoint) {
@@ -675,9 +641,16 @@ function BreadboardHoles({ onHole }: { onHole(id: string): void }) {
   </g>;
 }
 
-export default function Playground({ courses }: { courses: Course[] }) {
+export default function Playground({ courses, project, signedIn }: {
+  courses: Course[];
+  project: OpenedProject | null;
+  signedIn: boolean;
+}) {
   const [{ layout: { parts, wires, width: canvasWidth = 960 }, past, future, selectedIds }, setEditor] = useState<EditorState>({
-    layout: { parts: initialParts, wires: [], width: 960 }, past: [], future: [], selectedIds: [],
+    layout: project?.circuito.layout ?? { parts: initialParts, wires: [], width: 960 },
+    past: [],
+    future: [],
+    selectedIds: [],
   });
   const [selectedWireIds, setSelectedWireIds] = useState<string[]>([]);
   const setCircuit = (update: (layout: CircuitLayout) => CircuitLayout, group?: symbol) =>
@@ -723,16 +696,8 @@ export default function Playground({ courses }: { courses: Course[] }) {
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
   const [partFilter, setPartFilter] = useState<PartFilter>("Todos");
   const [libraryTab, setLibraryTab] = useState<LibraryTab | "Código">("Componentes");
-  const [sketch, setSketch] = useState(initialSketch);
-  const [sketchBoard, setSketchBoard] = useState<"arduino-uno-r3" | "esp32-devkit-v1">("arduino-uno-r3");
-  const [projectId, setProjectId] = useState<string | null>(null);
-  const [projectName, setProjectName] = useState("");
-  const [projectPanel, setProjectPanel] = useState<"save" | "list" | null>(null);
-  const [projects, setProjects] = useState<{ id: string; nombre: string }[]>([]);
-  const [projectBusy, setProjectBusy] = useState(false);
-  const [projectMessage, setProjectMessage] = useState("");
-  const [projectNeedsLogin, setProjectNeedsLogin] = useState(false);
-  const savedCircuit = useRef<string | null>(null);
+  const [sketch, setSketch] = useState(project?.circuito.sketch ?? initialSketch);
+  const [sketchBoard, setSketchBoard] = useState<SketchBoard>(project?.circuito.sketchBoard ?? "arduino-uno-r3");
   const [sketchRunning, setSketchRunning] = useState(false);
   const [sketchOutput, setSketchOutput] = useState("");
   const [guidedExample, setGuidedExample] = useState<number | null>(null);
@@ -983,89 +948,6 @@ export default function Playground({ courses }: { courses: Course[] }) {
     } finally {
       setSketchRunning(false);
     }
-  }
-  async function runProjectAction(action: () => Promise<void>) {
-    setProjectBusy(true);
-    setProjectMessage("");
-    setProjectNeedsLogin(false);
-    try {
-      await action();
-    } catch {
-      setProjectMessage("No se pudo acceder a los proyectos. Intenta de nuevo.");
-    } finally {
-      setProjectBusy(false);
-    }
-  }
-
-  function showProjectError(error: string) {
-    setProjectMessage(error);
-    setProjectNeedsLogin(error.startsWith("Inicia sesión"));
-  }
-
-  function currentCircuit(): SavedCircuit {
-    return { layout: { parts, wires, width: canvasWidth }, sketch, sketchBoard };
-  }
-
-  async function saveCurrentProject() {
-    const circuit = currentCircuit();
-    await runProjectAction(async () => {
-      const response = await saveProject(projectId, projectName, circuit);
-      if ("error" in response && response.error) return showProjectError(response.error);
-      setProjectId(response.id);
-      setProjectName(response.nombre);
-      savedCircuit.current = JSON.stringify(circuit);
-      setProjectPanel(null);
-      setProjectMessage("Proyecto guardado.");
-    });
-  }
-
-  async function showProjects() {
-    setProjectPanel("list");
-    setProjects([]);
-    await runProjectAction(async () => {
-      const response = await listProjects();
-      if ("error" in response && response.error) return showProjectError(response.error);
-      setProjects(response.projects);
-    });
-  }
-
-  function canReplaceProject() {
-    return JSON.stringify(currentCircuit()) === (savedCircuit.current ?? JSON.stringify(initialCircuit))
-      || window.confirm("Tienes cambios sin guardar. ¿Quieres reemplazar el circuito abierto?");
-  }
-
-  function replaceProject(contenido: SavedCircuit, id: string | null, nombre: string) {
-    setEditor({ layout: contenido.layout, past: [], future: [], selectedIds: [] });
-    setSketch(contenido.sketch);
-    setSketchBoard(contenido.sketchBoard);
-    setSketchOutput("");
-    setProjectId(id);
-    setProjectName(nombre);
-    savedCircuit.current = id ? JSON.stringify({
-      layout: { parts: contenido.layout.parts, wires: contenido.layout.wires, width: contenido.layout.width ?? 960 },
-      sketch: contenido.sketch,
-      sketchBoard: contenido.sketchBoard,
-    }) : null;
-    setSelectedWireIds([]);
-    setPendingTerminal(null);
-    setResult(null);
-    setPhoto(null);
-    setShowPhoto(false);
-    setGuidedExample(null);
-    setSelectedExample(null);
-    setProjectPanel(null);
-    setProjectNeedsLogin(false);
-    setProjectMessage(id ? `Proyecto abierto: ${nombre}.` : "");
-  }
-
-  async function loadSavedProject(id: string) {
-    if (!canReplaceProject()) return;
-
-    await runProjectAction(async () => {
-      const response = await openProject(id);
-      if ("error" in response && response.error) return showProjectError(response.error);
-      replaceProject(response.contenido, id, response.nombre);
-    });
   }
 
   async function importPhoto(file: File) {
@@ -1891,18 +1773,12 @@ export default function Playground({ courses }: { courses: Course[] }) {
         <div className="work-topbar">
           <div className="work-title"><span className="live-dot" /> Área de trabajo</div>
           <div className="work-controls">
-            <button type="button" className="import-photo-button" disabled={projectBusy || importing} onClick={() => {
-              setProjectMessage("");
-              setProjectNeedsLogin(false);
-              setProjectPanel("save");
-            }}>Guardar proyecto</button>
-            <button type="button" className="import-photo-button" disabled={projectBusy || importing} onClick={() => void showProjects()}>Mis proyectos</button>
             <input ref={photoInput} type="file" accept=".jpg,.jpeg,.png,.bmp,.webp" hidden onChange={event => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
               if (file) void importPhoto(file);
             }} />
-            <button type="button" className="import-photo-button" disabled={importing || projectBusy} onClick={() => photoInput.current?.click()}>
+            <button type="button" className="import-photo-button" disabled={importing} onClick={() => photoInput.current?.click()}>
               {importing ? "Analizando…" : "Importar foto"}
             </button>
             {/* <button type="button" className="photo-toggle" aria-pressed={showPhoto} disabled={!photo} onClick={() => setShowPhoto(value => !value)}
@@ -1925,33 +1801,6 @@ export default function Playground({ courses }: { courses: Course[] }) {
           </div>
         </div>
 
-        {(projectPanel || projectMessage) && (
-          <div className="project-panel">
-            {projectPanel === "save" && (
-              <form onSubmit={event => { event.preventDefault(); void saveCurrentProject(); }}>
-                <label htmlFor="project-name">Nombre del proyecto</label>
-                <input id="project-name" value={projectName} maxLength={120} required onChange={event => setProjectName(event.target.value)} />
-                <button className="import-photo-button" disabled={projectBusy || importing}>Guardar</button>
-              </form>
-            )}
-            {projectPanel === "list" && (
-              <div>
-                <h2>Mis proyectos</h2>
-                <button type="button" className="import-photo-button" disabled={projectBusy || importing} onClick={() => {
-                  if (canReplaceProject()) replaceProject(initialCircuit, null, "");
-                }}>Nuevo proyecto</button>
-                {projectBusy ? <p>Cargando…</p> : projects.length > 0 ? (
-                  <ul>{projects.map(project => (
-                    <li key={project.id}><button type="button" className="import-photo-button" disabled={importing} onClick={() => void loadSavedProject(project.id)}>{project.nombre}</button></li>
-                  ))}</ul>
-                ) : !projectMessage && <p>Aún no tienes proyectos guardados.</p>}
-              </div>
-            )}
-            {projectMessage && <p role="status">{projectMessage}</p>}
-            {projectNeedsLogin && <a href="/iniciar-sesion" target="_blank" rel="noreferrer">Iniciar sesión en otra pestaña</a>}
-            {projectPanel && <button type="button" className="import-photo-button" disabled={projectBusy} onClick={() => { setProjectPanel(null); setProjectMessage(""); setProjectNeedsLogin(false); }}>Cerrar</button>}
-          </div>
-        )}
         <div className="workspace-body">
         <aside className="library-sidebar" aria-label="Biblioteca del simulador">
           <div className="library-tabs" role="tablist" aria-label="Biblioteca">
@@ -2054,33 +1903,15 @@ export default function Playground({ courses }: { courses: Course[] }) {
             {!parts.length && <g className="empty-canvas" transform="translate(480 270)"><circle r="27" /><path d="M-9 0h18m-9-9v18" /><text y="58">Arrastra un componente aquí para comenzar</text></g>}
             {selectionBox && <rect className="selection-box" {...selectionBox} aria-hidden="true" />}
           </svg>}
-          <div className={`canvas-message${ledLit ? " message-success" : ""}`} role="status"><span className="message-indicator" />{message}</div>
         </div>
-
         <div className="work-bottom">
-          <div className="work-actions">
-            {parts.some(part => part.photo) && <div className="photo-detections" role="group" aria-label="Componentes detectados en la foto">
-              <strong>Detecciones para revisar</strong>
-              {parts.filter(part => part.photo).map(part => <label key={part.id} className="photo-detection">
-                <span>{part.id}</span>
-                <select value={part.kind} onFocus={() => setSelectedIds([part.id])} onChange={event => retypeDetected(part.id, event.target.value as Kind)} aria-label={`Tipo de ${part.id}`}>
-                  {kinds.filter(kind => kind !== "breadboard" && (part.photo?.external || kind === part.kind || !isBoard(kind))).map(kind => <option key={kind} value={kind}>{specs[kind].name}</option>)}
-                </select>
-                <span className="photo-confidence">{describeDetection(part.photo!, part.kind)}</span>
-              </label>)}
-            </div>}
-            {selected && <div className="selection-tools">
-              <button className="control-button" onClick={() => rotatePart(selected.id)} aria-label={`Girar ${specs[selected.kind].name} 90 grados en sentido horario`} title="Girar 90° en sentido horario">Girar 90° ↻</button>
-              {controlLabel(selected) && <label>{controlLabel(selected)}
-                <span className="value-input"><input type="number" min="0.01" step={selected.kind === "transistor" ? "10" : selected.kind === "capacitor" || selected.kind === "inductor" ? "10" : "0.1"} value={selected.value} onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value) && value > 0) changePart(selected.id, { value }); }} aria-label={`${controlLabel(selected)} del componente`} /><span>{specs[selected.kind].unit}</span></span>
-              </label>}
-              {(selected.kind === "switch" || selected.kind === "push-button") && <button className="control-button" onClick={() => changePart(selected.id, { on: !selected.on })}>{selected.kind === "switch" ? (selected.on ? "Abrir switch" : "Cerrar switch") : (selected.on ? "Soltar pulsador" : "Pulsar")}</button>}
-              {selected.kind === "potentiometer" && <label>Posición <input className="position-slider" type="range" min="0" max="1" step="0.01" value={selected.position ?? 0.5} onChange={event => changePart(selected.id, { position: Number(event.target.value) })} aria-label="Posición del potenciómetro" /><span>{Math.round((selected.position ?? 0.5) * 100)}%</span></label>}
-              {selected.kind === "transistor" && <label>Tipo <select value={selected.polarity ?? "NPN"} onChange={event => changePart(selected.id, { polarity: event.target.value as "NPN" | "PNP" })}><option value="NPN">NPN</option><option value="PNP">PNP</option></select></label>}
-            </div>}
-            {selectedFailure && <p className="failure-readout">Fallo automático: {FALLA_NOMBRE[selectedFailure]}</p>}
-            {selectedResult && <div className="readout"><span className={`readout-led${ledStates.get(selected?.id ?? "") === "encendido" ? " readout-on" : ""}`} />{selectedResult.voltage.toFixed(2)} V&nbsp; · &nbsp;{(selectedResult.current * 1000).toFixed(1)} mA{typeof selectedResult.measurements?.rpm === "number" ? ` · ${selectedResult.measurements.rpm.toFixed(0)} RPM` : ""}{selectedResult.measurements?.active ? " · Activo" : ""}{selectedResult.measurements?.triggered ? ` · Eco ${Number(selectedResult.measurements.echoPulseWidthMicroseconds).toFixed(0)} µs` : ""}</div>}
-          </div>
+          <div className={`canvas-message${ledLit ? " message-success" : ""}`} role="status"><span className="message-indicator" />{message}</div>
+          <ProjectSave
+            circuito={{ layout: { parts, wires, width: canvasWidth }, sketch, sketchBoard }}
+            project={project}
+            signedIn={signedIn}
+            importing={importing}
+          />
         </div>
         </div>
       </section>

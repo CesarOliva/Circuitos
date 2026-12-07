@@ -4,7 +4,7 @@ import "./globals.css";
 import "@/components/site/site.css";
 import { SiteHeader } from "@/components/site/site-header";
 import { SpotlightTracker } from "@/components/site/spotlight-tracker";
-import { signedInEmail } from "@/lib/account-session";
+import { signedInUserId } from "@/lib/account-session";
 
 export const metadata: Metadata = {
   title: {
@@ -21,7 +21,8 @@ const plexMono = IBM_Plex_Mono({ subsets: ["latin", "latin-ext"], weight: ["400"
 
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const signedIn = Boolean(await signedInEmail());
+  const signedIn = Boolean(await signedInUserId());
+
   return (
     <html
       lang="es"

@@ -14,8 +14,10 @@ Xirkuitree es una plataforma web para aprender electrónica mediante prácticas 
 - **Análisis de fallos:** observa efectos como circuitos abiertos, cortocircuitos, LEDs defectuosos y resistencias quemadas.
 - **Chip local:** propone proyectos, genera montajes sencillos y responde preguntas mediante Ollama.
 - **Importación de protoboards:** procesa fotografías para reconocer componentes y su ubicación.
-- **Cursos y favoritos:** consulta lecciones educativas y guarda cursos asociados a una cuenta.
-- **Cuentas locales:** registra usuarios y conserva proyectos y favoritos en MySQL.
+- Consulta las lecciones de electrónica y responde preguntas para repasar.
+- Crea una cuenta e inicia sesión con una sesión de dos horas.
+- Guarda circuitos del simulador y ábrelos desde tu perfil.
+- Completa las lecciones al responder correctamente y consulta tus cursos terminados en tu perfil.
 
 ## Tecnologías
 
@@ -24,7 +26,6 @@ Xirkuitree es una plataforma web para aprender electrónica mediante prácticas 
 - Tailwind CSS
 - Three.js
 - avr8js
-- MySQL
 - Ollama
 - Python 3.12 para la importación de imágenes y los experimentos DINOv2
 
@@ -34,10 +35,10 @@ Requisitos esenciales:
 
 - Node.js 20 o posterior
 - npm
-- MySQL
 
 Requisitos opcionales según la función:
 
+- MySQL 8 con las tablas `usuarios`, `sesiones`, `proyectos_guardados`, `cursos_completados` y `lecciones_completadas` para las funciones de cuenta
 - Ollama para las funciones de Chip
 - Python 3.12 para importar protoboards o ejecutar los experimentos DINOv2
 
@@ -51,27 +52,7 @@ cd Xirkuitree
 npm install
 ```
 
-2. Configura MySQL.
-
-Abre `database/circuitos.sql` en MySQL Workbench o ejecuta el script con una cuenta administradora. Sustituye `CAMBIA_ESTA_CLAVE` por una contraseña local antes de ejecutarlo.
-
-3. Crea el archivo de entorno:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Completa los datos de MySQL:
-
-```dotenv
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_NAME=circuitos
-DB_USER=circuitos_app
-DB_PASSWORD=tu_contrasena
-```
-
-4. Inicia el entorno de desarrollo:
+2. Inicia el entorno de desarrollo:
 
 ```powershell
 npm run dev
@@ -80,6 +61,24 @@ npm run dev
 Abre `http://localhost:3000`.
 
 ## Funciones opcionales
+
+### Crear cuentas e iniciar sesión
+
+Usa `.env.example` como referencia para configurar la conexión con tu base `circuitos`. Completa `DB_USER` y `DB_PASSWORD` en `.env` o `.env.local`.
+
+La cuenta de MySQL necesita estos permisos sobre las tablas del esquema.
+
+| Tablas | Permisos |
+| --- | --- |
+| `usuarios`, `sesiones` | `SELECT`, `INSERT`, `DELETE` |
+| `proyectos_guardados`, `cursos_completados` | `SELECT`, `INSERT`, `UPDATE` |
+| `lecciones_completadas` | `SELECT`, `INSERT` |
+
+Genera el valor de `SESSION_SECRET` con este comando y guárdalo en el mismo archivo de entorno.
+
+```powershell
+node -p "require('node:crypto').randomBytes(32).toString('hex')"
+```
 
 ### Chip con Ollama
 
@@ -90,7 +89,7 @@ ollama pull llama3.1:8b
 ollama pull llama3.2:1b
 ```
 
-Puedes sustituir los modelos desde `.env.local`:
+Usa `.env.example` como referencia para configurar los modelos en `.env.local`.
 
 ```dotenv
 OLLAMA_MODEL=llama3.1:8b
@@ -132,8 +131,9 @@ Para usar solamente el simulador no es necesario preparar Python.
 | `/componentes/fallos` | Catálogo de fallos |
 | `/componentes/coordenadas` | Coordenadas de la geometría |
 | `/cursos` | Cursos y lecciones |
-| `/crear-cuenta` | Registro de usuario |
 | `/iniciar-sesion` | Inicio de sesión |
+| `/crear-cuenta` | Registro de usuarios |
+| `/perfil` | Circuitos guardados, cursos completados y gestión de la cuenta |
 
 ## Estructura del proyecto
 
@@ -142,8 +142,7 @@ src/
 ├── app/              # App Router, páginas y rutas API
 ├── components/       # Componentes reutilizables y visualización
 ├── content/          # Contenido estático de cursos y componentes
-└── lib/              # Sesiones, base de datos y utilidades
-database/             # Esquema y usuario de MySQL
+└── lib/              # Conexión y sesiones de usuario
 protoboard_mapper/    # Procesamiento Python de imágenes
 simulacion/           # Biblioteca TypeScript de simulación
 public/               # Recursos públicos e iconografía
@@ -151,9 +150,8 @@ public/               # Recursos públicos e iconografía
 
 ## Seguridad local
 
-- No publiques credenciales de MySQL ni modelos locales.
+- No publiques modelos locales.
 - Git ignora `.env` y `.env.local`.
-- Sustituye siempre `CAMBIA_ESTA_CLAVE` antes de crear el usuario de base de datos.
 - Chip y la importación de imágenes usan recursos locales; revisa los datos enviados por las rutas API antes de exponer el servidor.
 
 ## Licencia

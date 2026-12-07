@@ -1,20 +1,17 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { LoginForm } from "@/components/cursos/login-form";
-import { signedInEmail } from "@/lib/account-session";
-import "@/components/cursos/cursos.css";
+import { AuthForm } from "@/components/site/auth-form";
+import { signedInUserId } from "@/lib/account-session";
+import "@/components/site/auth.css";
 
-export const metadata: Metadata = {
-  title: "Iniciar sesión",
-  description: "Inicia sesión para guardar tu progreso en los cursos.",
-};
+export const metadata: Metadata = { title: "Iniciar sesión" };
 
-export default async function IniciarSesionPage() {
-  if (await signedInEmail()) redirect("/");
+export default async function LoginPage() {
+  if (await signedInUserId()) redirect("/");
 
   return (
-    <main className="edu">
-      <LoginForm />
+    <main className="auth-page">
+      <AuthForm mode="login" />
     </main>
   );
 }

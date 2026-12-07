@@ -91,6 +91,10 @@
   color: #000;
 }
 
+[data-theme="light"] .sim-nav.sim-nav-catalog [aria-current="page"] {
+  color: var(--on-accent);
+}
+
 .sim-nav a:hover {
   box-shadow: 0 0 0 1px var(--anatomy-mid);
   color: var(--anatomy-strong);

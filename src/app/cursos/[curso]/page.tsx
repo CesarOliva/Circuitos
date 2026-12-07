@@ -4,9 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { content, findCourse } from "@/content";
 import { CourseArt } from "@/components/cursos/course-art";
-import { FavoriteButton } from "@/components/cursos/favorite-button";
-import { signedInAccount } from "@/lib/account-session";
-import { courseFavorites } from "@/lib/course-favorites";
+import { signedInUserId } from "@/lib/account-session";
+import { completedLessons } from "@/lib/course-progress";
 import "@/components/cursos/cursos.css";
 
 export async function generateStaticParams() {
@@ -21,8 +20,9 @@ export async function generateMetadata({ params }: PageProps<"/cursos/[curso]">)
 export default async function CursoPage({ params }: PageProps<"/cursos/[curso]">) {
   const course = await findCourse((await params).curso);
   if (!course) notFound();
-  const account = await signedInAccount();
-  const favorite = account ? (await courseFavorites(account.id)).has(`${course.subjectSlug}/${course.slug}`) : false;
+  const userId = await signedInUserId();
+  const completed = userId ? await completedLessons(userId, course) : null;
+  const completedCount = completed ? course.lessons.filter(lesson => completed.has(lesson.slug)).length : 0;
 
   return (
     <main className="edu edu-course">
@@ -36,8 +36,6 @@ export default async function CursoPage({ params }: PageProps<"/cursos/[curso]">
             <span>{course.lessonCount} lecciones</span>
             <span>{course.duration}</span>
           </div>
-          {account ? <FavoriteButton subject={course.subjectSlug} course={course.slug} favorite={favorite} />
-            : <Link className="course-favorite-button" href="/iniciar-sesion">Inicia sesión para guardar el curso</Link>}
         </div>
         <CourseArt kind={course.art} label={course.title} />
       </header>
@@ -47,7 +45,9 @@ export default async function CursoPage({ params }: PageProps<"/cursos/[curso]">
             <h2 id="course-outline-title">Contenido del curso</h2>
             <p>Avanza a tu ritmo. Cada lección termina con una pregunta para repasar.</p>
           </div>
-          <span>{course.lessonCount} lecciones</span>
+          {completed ? (
+            <span className="course-progress-label">{completedCount} de {course.lessonCount} lecciones completadas</span>
+          ) : <span>{course.lessonCount} lecciones</span>}
         </div>
         <ol className="lesson-list">
           {course.lessons.map((lesson, index) => (
@@ -58,7 +58,9 @@ export default async function CursoPage({ params }: PageProps<"/cursos/[curso]">
                   <strong>{lesson.title}</strong>
                   <span className="lesson-summary">{lesson.summary}</span>
                 </span>
-                <span className="lesson-go">Leer lección →</span>
+                {completed?.has(lesson.slug) ? (
+                  <span className="lesson-go lesson-go-completed">Completada</span>
+                ) : <span className="lesson-go">Leer lección →</span>}
               </Link>
             </li>
           ))}

@@ -6,6 +6,8 @@ import { LessonBlocks } from "@/components/cursos/lesson-blocks";
 import { Quiz } from "@/components/cursos/quiz";
 import { ReadingProgress } from "@/components/cursos/reading-progress";
 import { CircuitScene } from "@/components/cursos/circuit-scene";
+import { signedInUserId } from "@/lib/account-session";
+import { completedLessons } from "@/lib/course-progress";
 import "@/components/cursos/cursos.css";
 
 export async function generateStaticParams() {
@@ -22,6 +24,9 @@ export default async function LeccionPage({ params }: PageProps<"/cursos/[curso]
   const { curso, leccion } = await params;
   const lesson = await findLesson(curso, leccion);
   if (!lesson) notFound();
+  const userId = await signedInUserId();
+  const completed = userId ? await completedLessons(userId, lesson.course) : null;
+  const isCompleted = completed?.has(lesson.slug) ?? false;
 
   const basePath = `/cursos/${lesson.course.slug}`;
 
@@ -40,7 +45,14 @@ export default async function LeccionPage({ params }: PageProps<"/cursos/[curso]
         <CircuitScene scene={lesson.scene} />
         <div className="lesson-reading">
           <LessonBlocks blocks={lesson.blocks} />
-          <Quiz key={lesson.slug} quiz={lesson.quiz} />
+          <Quiz
+            key={`${lesson.course.slug}/${lesson.slug}`}
+            quiz={lesson.quiz}
+            courseSlug={lesson.course.slug}
+            lessonSlug={lesson.slug}
+            signedIn={Boolean(userId)}
+            completed={isCompleted}
+          />
           <nav className="lesson-pager" aria-label="Lecciones">
             {lesson.previous ? (
               <Link href={`${basePath}/${lesson.previous.slug}`}>
@@ -51,7 +63,9 @@ export default async function LeccionPage({ params }: PageProps<"/cursos/[curso]
               <Link href={`${basePath}/${lesson.next.slug}`}>
                 <small>Siguiente lección</small><strong>{lesson.next.title}</strong>
               </Link>
-            ) : <span />}
+            ) : (
+              <Link href="/cursos"><strong>Volver a cursos</strong></Link>
+            )}
           </nav>
         </div>
       </article>

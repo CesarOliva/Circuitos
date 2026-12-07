@@ -20,6 +20,8 @@ const FIT_MARGIN = 1.04;
 // se ve del tamaño que tiene en la portada.
 const DISTANCE_PER_RADIUS = 2.28;
 const REFERENCE_HEIGHT = 460;
+// Ángulo mínimo desde la vertical: limita cuánto se puede subir la cámara y, con él, cuánto alto debe tener el lienzo.
+const MIN_POLAR = THREE.MathUtils.degToRad(46);
 // Cuánto más abajo que el centro del circuito está el punto alrededor del que gira la cámara.
 const TARGET_DROP = 24;
 
@@ -307,7 +309,7 @@ const DEMO_WIRES: DemoWire[] = [
 class HeroStage {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(28, 4 / 3, 20, 4000);
+  private camera = new THREE.PerspectiveCamera(28, 4 / 3, 1, 4000);
   private controls: OrbitControls;
   private disposables: Array<{ dispose(): void }> = [];
   private builtModels: Built[] = [];
@@ -466,15 +468,11 @@ class HeroStage {
     this.controls.enableZoom = false;
     this.controls.enableDamping = !this.still;
     this.controls.dampingFactor = 0.08;
-    // Keep the camera slightly off the vertical axis so horizontal dragging stays responsive.
-    this.controls.minPolarAngle = THREE.MathUtils.degToRad(0.5);
+    this.controls.minPolarAngle = MIN_POLAR;
     this.controls.maxPolarAngle = THREE.MathUtils.degToRad(78);
     this.controls.autoRotate = !this.still;
     this.controls.autoRotateSpeed = 0.75;
-    this.controls.addEventListener("change", () => {
-      this.dirty = Math.max(this.dirty, 1);
-      this.run();
-    });
+    this.controls.addEventListener("change", () => (this.dirty = Math.max(this.dirty, 1)));
     this.controls.addEventListener("start", () => {
       this.controls.autoRotate = false;
       window.clearTimeout(this.idle);
@@ -505,7 +503,8 @@ class HeroStage {
     // Si el lienzo es demasiado chico para que el circuito quepa entero al girar, se aleja lo justo.
     const vertical = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const horizontal = Math.atan(Math.tan(vertical) * this.camera.aspect);
-    const needV = Math.hypot(this.reach, this.rise);
+    const maxElevation = Math.PI / 2 - MIN_POLAR;
+    const needV = this.reach * Math.sin(maxElevation) + this.rise * Math.cos(maxElevation);
     const fit = Math.max(needV / Math.sin(vertical), this.reach / Math.sin(horizontal)) * FIT_MARGIN;
     const distance = Math.max(this.radius * DISTANCE_PER_RADIUS * (height / REFERENCE_HEIGHT), fit);
     const direction = this.camera.position.clone().sub(this.controls.target).normalize();
@@ -524,7 +523,7 @@ class HeroStage {
         this.renderer.render(this.scene, this.camera);
         this.dirty = Math.max(0, this.dirty - 1);
       }
-      this.raf = moving || this.dirty > 0 || this.controls.autoRotate ? requestAnimationFrame(step) : 0;
+      this.raf = moving || this.dirty > 0 ? requestAnimationFrame(step) : 0;
     };
     this.raf = requestAnimationFrame(step);
   }

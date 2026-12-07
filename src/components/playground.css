@@ -186,15 +186,6 @@
 .part-name { fill: #c5d2e8; text-anchor: middle; font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-weight: 570; pointer-events: none; }
 .part-value { fill: #7f8fab; text-anchor: middle; font-family: var(--font-geist-mono), monospace; font-size: 10px; pointer-events: none; }
 .component-readout { fill: #6fb6ff; text-anchor: middle; font-family: var(--font-geist-mono), monospace; font-size: 8px; font-variant-numeric: tabular-nums; pointer-events: none; }
-.placed-part .led-body ~ .part-name,
-.placed-part .led-body ~ .part-value,
-.placed-part .component-readout {
-  fill: #171717;
-  stroke: #fff;
-  stroke-width: 2px;
-  stroke-linejoin: round;
-  paint-order: stroke fill;
-}
 .terminal-button { cursor: crosshair; outline: none; }
 .terminal-hit { fill: transparent; }
 .terminal-dot { fill: #0a0e17; stroke: #6d85ad; stroke-width: 1.5; transition: fill .15s ease, r .15s ease; }

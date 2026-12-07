@@ -615,7 +615,7 @@
 }
 
 .ficha .quiz-score strong {
-  color: var(--anatomy-strong);
+  color: var(--accent);
   font-size: var(--text-sm);
 }
 
@@ -639,7 +639,7 @@
 
 .ficha .quiz-question > p:last-child {
   margin: 0;
-  color: var(--anatomy-text);
+  color: var(--anatomy-strong);
   line-height: 1.6;
 }
 
@@ -660,7 +660,7 @@
   padding: 10px 14px;
   border: 1px solid var(--anatomy-lo);
   background: var(--anatomy-faint);
-  color: var(--anatomy-text);
+  color: var(--anatomy-strong);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -673,15 +673,21 @@
   width: 24px;
   height: 24px;
   flex: none;
-  border: 1px solid var(--anatomy-lo);
-  color: var(--anatomy-text);
+  padding: 4px 0 0;
+  border: 1px solid var(--accent);
+  color: #fff;
   font-family: var(--anatomy-mono);
   font-size: var(--text-xs);
+  line-height: 1;
+  text-align: center;
+}
+
+[data-theme="light"] .ficha .quiz-option-index {
+  color: var(--anatomy-strong);
 }
 
 .ficha .quiz-option:hover:not(:disabled) {
   border-color: var(--anatomy-lit);
-  color: var(--anatomy-strong);
 }
 
 .ficha .quiz-option:focus-visible,

@@ -78,6 +78,13 @@ function isWire(value: unknown): value is Wire {
       && isPoint(value.photoRoute.to) && Array.isArray(value.photoRoute.via) && value.photoRoute.via.every(isPoint)));
 }
 
+export function isCircuitLayout(value: unknown): value is CircuitLayout {
+  return isRecord(value)
+    && (value.width === undefined || (isNumber(value.width) && value.width > 0))
+    && Array.isArray(value.parts) && value.parts.every(isPart)
+    && Array.isArray(value.wires) && value.wires.every(isWire);
+}
+
 export function isSavedCircuit(value: unknown): value is SavedCircuit {
   return isRecord(value) && typeof value.sketch === "string" && isSketchBoard(value.sketchBoard)
     && isRecord(value.layout)

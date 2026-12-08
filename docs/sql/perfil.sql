@@ -1,0 +1,2 @@
+ALTER TABLE usuarios
+  ADD COLUMN avatar_perfil VARCHAR(16) CHARACTER SET ascii NULL;

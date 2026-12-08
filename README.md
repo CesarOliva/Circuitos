@@ -138,23 +138,18 @@ La cuenta de MySQL necesita estos permisos sobre las tablas del esquema:
 | `proyectos_guardados`, `cursos_completados` | `SELECT`, `INSERT`, `UPDATE` |
 | `lecciones_completadas` | `SELECT`, `INSERT` |
 
-### Chip con Ollama
+### Chip con Ollama en Modal
 
-Instala [Ollama](https://ollama.com/) y descarga los modelos usados por el proyecto:
-
-```powershell
-ollama pull llama3.1:8b
-ollama pull llama3.2:1b
-```
-
-Ajusta los modelos en `.env.local` si lo necesitas:
+Chat y sugerencias de proyectos usan Ollama en Modal; la aplicación no se conecta a una instancia local. Configura `.env.local` con la URL de la app `circuit-llm` y el mismo valor de `API_KEY` configurado en el secreto `circuit-api-key`:
 
 ```dotenv
-OLLAMA_MODEL=llama3.1:8b
-OLLAMA_CHAT_MODEL=llama3.2:1b
+LLM_URL=https://tu-despliegue.modal.run
+LLM_KEY=tu-api-key
 ```
 
-Los modelos grandes pueden tardar varios minutos en equipos con CPU.
+El modelo se fija con `MODEL` en `backend/llm_app.py` (actualmente `llama3.2:1b`). Ambas variables son obligatorias; si falta alguna, las rutas de Chip devuelven un error de configuración en lugar de intentar conectarse a Ollama local.
+
+Para desplegar el servicio, desde `backend/` ejecuta `python -m modal deploy llm_app.py`.
 
 ### Importar fotografías de protoboard
 

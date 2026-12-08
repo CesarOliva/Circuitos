@@ -1,4 +1,5 @@
 import { describeMotorLedProject } from "./motor-led-project";
+import { modalOllamaTarget } from "@/lib/llm";
 
 export const runtime = "nodejs";
 
@@ -106,17 +107,21 @@ export async function POST(request: Request) {
   const motorLedProject = describeMotorLedProject(components, connections, simulation, approximateImport);
   if (motorLedProject) return Response.json({ projects: [motorLedProject] });
 
-  const model = process.env.OLLAMA_MODEL?.trim() || "llama3.1:8b";
   const timeout = AbortSignal.timeout(180_000);
+  let target: ReturnType<typeof modalOllamaTarget>;
+  try {
+    target = modalOllamaTarget();
+  } catch {
+    return Response.json({ error: "Configura LLM_URL y LLM_KEY para usar Chip en Modal." }, { status: 503 });
+  }
 
   try {
-    const response = await fetch("http://127.0.0.1:11434/api/generate", {
+    const response = await fetch(target.url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: target.headers,
       signal: AbortSignal.any([timeout, request.signal]),
       cache: "no-store",
       body: JSON.stringify({
-        model,
         stream: false,
         format: projectFormat,
         options: { temperature: 0.2, num_predict: 650 },
@@ -145,10 +150,10 @@ export async function POST(request: Request) {
     });
 
     if (response.status === 404) {
-      return Response.json({ error: "Ollama no tiene instalado el modelo configurado en OLLAMA_MODEL." }, { status: 503 });
+      return Response.json({ error: "El modelo de Ollama en Modal no está disponible." }, { status: 503 });
     }
     if (!response.ok) {
-      return Response.json({ error: "Ollama no pudo generar sugerencias para este circuito." }, { status: 502 });
+      return Response.json({ error: "Modal no pudo generar sugerencias para este circuito." }, { status: 502 });
     }
 
     const result: unknown = await response.json();
@@ -164,8 +169,8 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({
       error: timeout.aborted
-        ? "Ollama tardó demasiado en responder. Intenta con un modelo local más ligero."
-        : "No se pudo obtener una respuesta de Ollama. Comprueba que Ollama esté ejecutándose.",
+        ? "Modal tardó demasiado en generar sugerencias para este circuito."
+        : "No se pudo obtener una respuesta de Modal. Comprueba LLM_URL y que el despliegue esté activo.",
     }, { status: timeout.aborted ? 504 : 502 });
   }
 }

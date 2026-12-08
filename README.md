@@ -1,32 +1,70 @@
+<p align="center">
+  <img src="docs/readme/banner.jpg" alt="Xirkuitree: arma, simula y entiende tus circuitos" width="100%">
+</p>
+
 # Xirkuitree
 
-Xirkuitree es una plataforma web para aprender electrónica mediante prácticas visuales e interactivas. Permite armar circuitos en una protoboard, conectarlos con cables, ejecutar simulaciones y explorar componentes, fallos y modelos 3D.
+**Arma, simula y entiende.** Plataforma web para aprender electrónica con las manos: protoboard, cables, simulaciones en vivo, componentes 2D y 3D, fallos documentados y un tutor local.
 
 ![Estado](https://img.shields.io/badge/estado-en%20desarrollo-orange)
 ![Next.js](https://img.shields.io/badge/Next.js-16-black)
 ![React](https://img.shields.io/badge/React-19-61DAFB)
+![Three.js](https://img.shields.io/badge/Three.js-0.187-black)
+![Ollama](https://img.shields.io/badge/Ollama-local-black)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-blue)
 
-## Funciones principales
+Xirkuitree es una plataforma web para aprender electrónica con las manos. El estudiante coloca componentes en una protoboard, los conecta con cables, ejecuta la simulación y ve el efecto de cada cambio. Alrededor del simulador conviven un catálogo de 15 componentes con ficha técnica, un atlas de 48 fallos, seis cursos con quiz y un tutor local llamado Chip.
 
-- **Simulador de circuitos:** coloca componentes y cables sobre una protoboard y ejecuta cálculos del circuito.
-- **Catálogo de componentes:** consulta fichas, terminales, orientaciones, coordenadas y vistas 2D/3D.
-- **Análisis de fallos:** observa efectos como circuitos abiertos, cortocircuitos, LEDs defectuosos y resistencias quemadas.
-- **Chip local:** propone proyectos, genera montajes sencillos y responde preguntas mediante Ollama.
-- **Importación de protoboards:** procesa fotografías para reconocer componentes y su ubicación.
-- **Cursos y favoritos:** consulta lecciones educativas y guarda cursos asociados a una cuenta.
-- **Cuentas locales:** registra usuarios y conserva proyectos y favoritos en MySQL.
+> **Propósito:** primero el circuito, después la explicación. El solver calcula, las vistas 2D y 3D muestran y Chip acompaña con el modelo local.
 
-## Tecnologías
+El simulador no es una animación: un solver DC en TypeScript resuelve el circuito y la vista 3D en Three.js muestra la misma placa desde cualquier ángulo. Cada componente declara terminales, especificaciones, coordenadas y fallos; las lecciones conectan la teoría (V = I · R) con el montaje real. La app corre en el navegador, guarda proyectos en MySQL y puede importar una foto de protoboard con Python y DINOv2.
 
-- Next.js 16 y React 19
-- TypeScript
-- Tailwind CSS
-- Three.js
-- avr8js
-- MySQL
-- Ollama
-- Python 3.12 para la importación de imágenes y los experimentos DINOv2
+## Capturas
+
+| Inicio | Simulador |
+| :---: | :---: |
+| [![Inicio](docs/readme/inicio.jpg)](docs/readme/inicio.jpg) | [![Simulador](docs/readme/simulador.jpg)](docs/readme/simulador.jpg) |
+| Portada con el circuito 3D y acceso al simulador. | Ejemplo de alarma ultrasónica montado en la protoboard, con vista 3D. |
+
+| Componentes | Fallos |
+| :---: | :---: |
+| [![Componentes](docs/readme/componentes.jpg)](docs/readme/componentes.jpg) | [![Fallos](docs/readme/fallos.jpg)](docs/readme/fallos.jpg) |
+| Catálogo de 15 componentes con ficha técnica. | Atlas de 48 fallos documentados en isométrico y 3D. |
+
+| Cursos | Chip |
+| :---: | :---: |
+| [![Cursos](docs/readme/cursos.jpg)](docs/readme/cursos.jpg) | [![Chip](docs/readme/chip.jpg)](docs/readme/chip.jpg) |
+| Seis cursos con lecciones cortas y quizzes. | Tutor local respondiendo sobre el voltaje. |
+
+## Qué incluye
+
+- **Simulador de circuitos:** protoboard, cables, solver DC y lectura de voltajes y corrientes.
+- **Vistas 2D y 3D:** montaje isométrico y modelos Three.js con giro, zoom y terminales.
+- **Catálogo de componentes:** 15 fichas con pines, especificaciones, pruebas y fallos.
+- **Análisis de fallos:** 48 fallos documentados en isométrico y 3D, activables por límites.
+- **Cursos y quizzes:** seis cursos, lecciones cortas, calculadora y retos con respuesta.
+- **Chip local:** tutor con Ollama que responde dudas en dos a cuatro frases.
+- **Importar protoboard:** reconoce componentes y posición desde una foto con Python y DINOv2.
+- **Cuentas y proyectos:** MySQL para sesión, guardado de circuitos y cursos favoritos.
+
+## Cómo funciona una sesión
+
+1. **Monta.** Elige uno de los diez ejemplos o arrastra componentes; acerca sus patas a los agujeros.
+2. **Conecta.** Une terminales con cables o deja que la protoboard cierre la columna; pulsa Simular.
+3. **Entiende.** Cambia a 3D, abre la ficha técnica o pregunta a Chip qué hace cada componente.
+
+## Stack tecnológico
+
+| Capa | Tecnología | Uso |
+| --- | --- | --- |
+| Interfaz | Next.js 16.4 · React 19.3 · TypeScript 5 | App Router, componentes cliente y rutas por módulo. |
+| Estilos | Tailwind CSS 4.3 · IBM Plex | Tema oscuro, retícula y sistema de tarjetas. |
+| 3D | Three.js 0.187 | Protoboard, componentes y cámara orbital. |
+| Simulación | avr8js 0.21 · solver DC propio | Leyes de Kirchhoff, LEDs, motores y sensores. |
+| Movimiento | GSAP 3.15 | Transiciones y microinteracciones. |
+| IA local | Ollama · llama3.2:1b / llama3.1:8b | Tutor Chip y borradores de circuitos. |
+| Datos | MySQL 8 · mysql2 | Cuentas, sesiones, proyectos y favoritos. |
+| Importación | Python 3.12 · DINOv2 | Reconoce componentes en una foto de protoboard. |
 
 ## Requisitos
 
@@ -34,16 +72,18 @@ Requisitos esenciales:
 
 - Node.js 20 o posterior
 - npm
-- MySQL
 
 Requisitos opcionales según la función:
 
-- Ollama para las funciones de Chip
-- Python 3.12 para importar protoboards o ejecutar los experimentos DINOv2
+- MySQL 8 con las tablas `usuarios`, `sesiones`, `proyectos_guardados`, `cursos_completados` y `lecciones_completadas` para las funciones de cuenta.
+- Ollama para las funciones de Chip.
+- Python 3.12 para importar protoboards o ejecutar los experimentos DINOv2.
 
-## Instalación
+Para probar el simulador, el catálogo y los cursos no necesitas MySQL ni Ollama.
 
-1. Clona el repositorio e instala las dependencias:
+## Puesta en marcha
+
+### 1. Clona e instala
 
 ```powershell
 git clone https://github.com/CesarOliva/Xirkuitree.git
@@ -51,27 +91,27 @@ cd Xirkuitree
 npm install
 ```
 
-2. Configura MySQL.
+### 2. Configura el entorno
 
-Abre `database/circuitos.sql` en MySQL Workbench o ejecuta el script con una cuenta administradora. Sustituye `CAMBIA_ESTA_CLAVE` por una contraseña local antes de ejecutarlo.
-
-3. Crea el archivo de entorno:
+Copia la plantilla y completa las variables que necesites:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Completa los datos de MySQL:
+En macOS o Linux:
 
-```dotenv
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_NAME=circuitos
-DB_USER=circuitos_app
-DB_PASSWORD=tu_contrasena
+```bash
+cp .env.example .env
 ```
 
-4. Inicia el entorno de desarrollo:
+`SESSION_SECRET` es necesario para las cuentas. Genéralo con:
+
+```powershell
+node -p "require('node:crypto').randomBytes(32).toString('hex')"
+```
+
+### 3. Inicia el servidor
 
 ```powershell
 npm run dev
@@ -80,6 +120,18 @@ npm run dev
 Abre `http://localhost:3000`.
 
 ## Funciones opcionales
+
+### Cuentas y MySQL
+
+Configura la conexión con tu base `circuitos` en `.env` o `.env.local` usando `.env.example` como referencia. Completa `DB_USER` y `DB_PASSWORD`.
+
+La cuenta de MySQL necesita estos permisos sobre las tablas del esquema:
+
+| Tablas | Permisos |
+| --- | --- |
+| `usuarios`, `sesiones` | `SELECT`, `INSERT`, `DELETE` |
+| `proyectos_guardados`, `cursos_completados` | `SELECT`, `INSERT`, `UPDATE` |
+| `lecciones_completadas` | `SELECT`, `INSERT` |
 
 ### Chip con Ollama
 
@@ -90,7 +142,7 @@ ollama pull llama3.1:8b
 ollama pull llama3.2:1b
 ```
 
-Puedes sustituir los modelos desde `.env.local`:
+Ajusta los modelos en `.env.local` si lo necesitas:
 
 ```dotenv
 OLLAMA_MODEL=llama3.1:8b
@@ -109,31 +161,34 @@ npm run setup:protoboard
 
 El comando crea `protoboard_mapper/.venv`, instala sus dependencias y prepara Grounding DINO. La primera ejecución necesita conexión a Internet para descargar sus pesos.
 
-Para usar solamente el simulador no es necesario preparar Python.
-
 ## Comandos
 
 | Comando | Descripción |
 | --- | --- |
-| `npm run dev` | Inicia el servidor de desarrollo |
-| `npm run build` | Compila la aplicación para producción |
-| `npm run start` | Inicia la compilación de producción |
-| `npm run lint` | Ejecuta ESLint |
-| `npm run setup:protoboard` | Prepara la integración de importación de fotografías |
+| `npm run dev` | Inicia el servidor de desarrollo. |
+| `npm run build` | Compila la aplicación para producción. |
+| `npm run start` | Inicia la compilación de producción. |
+| `npm run lint` | Ejecuta ESLint. |
+| `npm run setup:protoboard` | Prepara la integración de importación de fotografías. |
 
 ## Rutas principales
 
 | Ruta | Contenido |
 | --- | --- |
-| `/` | Página principal |
-| `/simulador` | Playground y montaje de circuitos |
-| `/componentes` | Catálogo de componentes |
-| `/componentes/3d` | Explorador de modelos 3D |
-| `/componentes/fallos` | Catálogo de fallos |
-| `/componentes/coordenadas` | Coordenadas de la geometría |
-| `/cursos` | Cursos y lecciones |
-| `/crear-cuenta` | Registro de usuario |
-| `/iniciar-sesion` | Inicio de sesión |
+| `/` | Página principal. |
+| `/simulador` | Playground y montaje de circuitos. |
+| `/componentes` | Catálogo de componentes. |
+| `/componentes/3d` | Explorador de modelos 3D. |
+| `/componentes/fallos` | Catálogo de fallos. |
+| `/componentes/coordenadas` | Coordenadas de la geometría. |
+| `/cursos` | Cursos y lecciones. |
+| `/iniciar-sesion` | Inicio de sesión. |
+| `/crear-cuenta` | Registro de usuarios. |
+| `/perfil` | Circuitos guardados, cursos completados y gestión de la cuenta. |
+| `POST /api/chat` | Tutor Chip. |
+| `POST /api/protoboard` | Importación de fotografías de protoboard. |
+
+También existen rutas internas para borradores de circuitos, sugerencias de proyectos, sketch y experimentos; revisa `src/app/api`.
 
 ## Estructura del proyecto
 
@@ -142,18 +197,27 @@ src/
 ├── app/              # App Router, páginas y rutas API
 ├── components/       # Componentes reutilizables y visualización
 ├── content/          # Contenido estático de cursos y componentes
-└── lib/              # Sesiones, base de datos y utilidades
-database/             # Esquema y usuario de MySQL
+└── lib/              # Conexión y sesiones de usuario
 protoboard_mapper/    # Procesamiento Python de imágenes
 simulacion/           # Biblioteca TypeScript de simulación
 public/               # Recursos públicos e iconografía
+docs/                 # Fichas técnicas y material de apoyo
 ```
+
+## Estado
+
+Prototipo funcional en desarrollo. La aplicación está pensada para ejecutarse en local (`http://localhost:3000`); no hay una demo pública estable. Las capturas se tomaron con Next.js en modo desarrollo y Ollama local, y no incluyen pantallas de cuenta.
+
+## Documentación
+
+- [Fichas técnicas y fallos de componentes](docs/fichas-tecnicas-y-fallos-componentes.md)
+- [Biblioteca de simulación](simulacion/README.md)
+- [Licencia](LICENSE)
 
 ## Seguridad local
 
-- No publiques credenciales de MySQL ni modelos locales.
+- No publiques modelos locales.
 - Git ignora `.env` y `.env.local`.
-- Sustituye siempre `CAMBIA_ESTA_CLAVE` antes de crear el usuario de base de datos.
 - Chip y la importación de imágenes usan recursos locales; revisa los datos enviados por las rutas API antes de exponer el servidor.
 
 ## Licencia

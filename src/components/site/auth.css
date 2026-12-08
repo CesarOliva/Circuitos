@@ -1,0 +1,76 @@
+.auth-page {
+  display: grid;
+  place-items: start center;
+  flex: 1;
+  padding: clamp(32px, 8vh, 96px) 16px;
+}
+
+.auth-form {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 420px);
+  padding: clamp(20px, 5vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.auth-form h1 {
+  font-size: var(--text-xl);
+  font-weight: 700;
+}
+
+.auth-field {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.auth-field input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--foreground);
+  font-size: 1rem;
+}
+
+.auth-form :is(input, button, a):focus-visible {
+  outline: 3px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+.auth-error {
+  color: var(--bad);
+  font-size: var(--text-sm);
+}
+
+.auth-submit {
+  min-height: 44px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-submit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.auth-link {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.auth-link a {
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+}

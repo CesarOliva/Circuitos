@@ -111,7 +111,6 @@ export interface Lesson extends LessonSummary {
 }
 
 // Contrato único entre las páginas y el origen del contenido.
-// Para pasar a base de datos, se implementa esta interfaz y se cambia el repositorio activo.
 export interface ContentRepository {
   listSubjects(): Promise<Subject[]>;
   getSubject(slug: string): Promise<Subject | null>;
@@ -123,7 +122,7 @@ export interface ContentRepository {
   getLessonParams(): Promise<Array<{ asignatura: string; curso: string; leccion: string }>>;
 }
 
-// Lo que se escribe a mano hoy y mañana vendrá de la base de datos.
+// Datos de origen que definen el contenido estático de las asignaturas.
 export interface SubjectSource {
   slug: string;
   name: string;

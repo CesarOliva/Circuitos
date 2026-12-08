@@ -55,6 +55,7 @@ export interface Circuit3DProps {
   selectedIds: readonly string[];
   pending: TerminalRef | null;
   onSelect(id: string, extend: boolean): void;
+  onSwitchToggle(id: string): void;
   onSelectWire(id: string, extend: boolean): void;
   onTerminal(ref: TerminalRef): void;
   // hands over a way to turn a screen point into playground canvas units, or null when the view goes
@@ -230,9 +231,14 @@ class Table {
       slot.group.rotation.y = -part.rotation * Math.PI / 2;
       slot.group.position.copy(toTable(part.x + (alignment?.offset[0] ?? 0), part.y + (alignment?.offset[1] ?? 0))).setY(slot.lift);
       slot.mark.visible = selectedIds.includes(id);
-      for (const material of slot.epoxy) material.emissiveIntensity = part.glow ? 2.6 : 0.35;
+      for (const material of slot.epoxy) {
+        material.emissive.copy(part.glow && slot.light ? slot.light.color : material.color);
+        material.emissiveIntensity = part.glow ? 1.5 : 0.35;
+        material.opacity = part.glow ? 0.98 : 0.82;
+        material.roughness = part.glow ? 0.55 : 0.15;
+      }
       // Dimmed, never hidden: toggling a light's visibility would recompile every material.
-      if (slot.light) slot.light.intensity = part.glow ? 70 : 0;
+      if (slot.light) slot.light.intensity = part.glow ? 85 : 0;
     }
     for (const id of [...this.slots.keys()]) if (!seen.has(id)) this.drop(id);
     const wireKey = JSON.stringify(wires.map(wire => [
@@ -283,7 +289,8 @@ class Table {
       built.root.traverse((object) => {
         if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial && object.material.transparent) epoxy.push(object.material);
       });
-      light = new THREE.PointLight(epoxy[0]?.color ?? "#e5484d", 0, 80, 1);
+      const emission = spec.properties.color === "red" ? "#ff101b" : epoxy[0]?.color ?? "#ff101b";
+      light = new THREE.PointLight(emission, 0, 80, 1);
       light.position.set(0, CY, 12);
       built.root.add(light);
     }
@@ -422,7 +429,7 @@ class Table {
     return hit ? [hit.x / SCALE + CANVAS_W / 2, hit.z / SCALE + CANVAS_H / 2] : null;
   };
 
-  private pick(event: PointerEvent): { wire: string } | { part: string; terminal?: string } | null {
+  private pick(event: PointerEvent): { wire: string } | { part: string; terminal?: string; switchLever?: boolean } | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(this.pointer, this.camera);
@@ -436,7 +443,7 @@ class Table {
     // An instanced target (the protoboard's holes) names its terminal per instance.
     const instances = hit.object.userData.instances as string[] | undefined;
     const terminal = (hit.object.userData.terminal ?? (hit.instanceId === undefined ? undefined : instances?.[hit.instanceId])) as string | undefined;
-    return { part: object.userData.part as string, terminal };
+    return { part: object.userData.part as string, terminal, switchLever: hit.object.userData.switchLever === true };
   }
 
   private wheel = (event: WheelEvent) => {
@@ -457,6 +464,7 @@ class Table {
     const props = this.props();
     if ("wire" in hit) props.onSelectWire(hit.wire, event.shiftKey);
     else if (hit.terminal) props.onTerminal({ componentId: hit.part, terminalId: hit.terminal });
+    else if (hit.switchLever && !event.shiftKey) props.onSwitchToggle(hit.part);
     else props.onSelect(hit.part, event.shiftKey);
   };
 

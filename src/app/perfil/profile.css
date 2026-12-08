@@ -1,0 +1,58 @@
+.profile-page {
+  display: grid;
+  gap: 24px;
+  width: min(100%, 960px);
+  margin: 0 auto;
+  padding: clamp(28px, 6vw, 64px) clamp(16px, 4vw, 32px);
+}
+
+.profile-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.profile-header h1 { font-size: var(--text-3xl); font-weight: 700; }
+.profile-header p { color: var(--muted); overflow-wrap: anywhere; }
+.profile-header .profile-name { color: var(--foreground); font-weight: 600; }
+.profile-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+
+.profile-section {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.profile-section h2 { font-size: var(--text-xl); font-weight: 650; }
+.profile-section p, .profile-delete p, .profile-list time { color: var(--muted); }
+.profile-section a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.profile-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding-block: 10px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.profile-list time { font-size: var(--text-sm); white-space: nowrap; }
+
+.profile-button {
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--foreground);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.profile-page :is(a, button, summary, input):focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 3px; }
+.profile-button:hover { border-color: var(--accent); }
+.profile-button:disabled { opacity: .65; cursor: wait; }
+.profile-page [role="alert"] { color: var(--bad); }
+.profile-logout p { margin-top: 8px; }
+.profile-delete { padding-top: 14px; border-top: 1px solid var(--line); }
+.profile-delete summary { display: inline-block; }
+.profile-delete summary::-webkit-details-marker { display: none; }
+.profile-delete form { display: grid; justify-items: start; gap: 12px; margin-top: 14px; }
+.profile-delete label { display: flex; align-items: center; gap: 8px; }
+.profile-delete .profile-button { border-color: var(--bad); color: var(--bad); }

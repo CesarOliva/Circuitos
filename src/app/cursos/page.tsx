@@ -3,9 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { content } from "@/content";
 import { CourseArt } from "@/components/cursos/course-art";
-import { FavoriteButton } from "@/components/cursos/favorite-button";
-import { signedInAccount } from "@/lib/account-session";
-import { courseFavorites } from "@/lib/course-favorites";
+import { signedInUserId } from "@/lib/account-session";
+import { completedCourses } from "@/lib/course-progress";
 import "@/components/cursos/cursos.css";
 
 export const metadata: Metadata = {
@@ -13,11 +12,13 @@ export const metadata: Metadata = {
   description: "Cursos cortos por asignatura, con lecciones y un quiz al final de cada una.",
 };
 
-export default async function CursosPage({ searchParams }: PageProps<"/cursos">) {
-  const onlyFavorites = (await searchParams).vista === "favoritos";
-  const [courses, account] = await Promise.all([content.listCourses(), signedInAccount()]);
-  const favorites = account ? await courseFavorites(account.id) : new Set<string>();
-  const listed = onlyFavorites ? courses.filter(course => favorites.has(`${course.subjectSlug}/${course.slug}`)) : courses;
+export default async function CursosPage() {
+  const [courses, userId] = await Promise.all([content.listCourses(), signedInUserId()]);
+  const completions = userId ? await completedCourses(userId).catch(error => {
+    console.error("Error al consultar los cursos completados", error instanceof Error ? error.name : "Error");
+    return [];
+  }) : [];
+  const completed = new Set(completions.map(row => `${row.asignatura_slug}/${row.curso_slug}`));
 
   return (
     <main className="edu edu-courses">
@@ -25,26 +26,23 @@ export default async function CursosPage({ searchParams }: PageProps<"/cursos">)
       <p className="edu-lead">
         Elige un curso. Cada uno tiene lecciones cortas y un quiz para comprobar lo aprendido.
       </p>
-      <nav className="course-saved-nav" aria-label="Vistas de cursos">
-        <Link className="course-favorite-button" href="/cursos" aria-current={!onlyFavorites ? "page" : undefined}>Todos los cursos</Link>
-        <Link className="course-favorite-button" href="/cursos?vista=favoritos" aria-current={onlyFavorites ? "page" : undefined}>Favoritos</Link>
-      </nav>
-      {onlyFavorites && !account && <p><Link className="edu-back" href="/iniciar-sesion">Inicia sesión para ver tus favoritos</Link></p>}
-      {onlyFavorites && account && !listed.length && <p>Aún no tienes cursos favoritos.</p>}
       <ul className="course-grid">
-        {listed.map((course, index) => (
-          <li key={`${course.subjectSlug}/${course.slug}`} style={{ "--i": index } as CSSProperties }>
-            <Link className="spotlight course-card" href={`/cursos/${course.slug}`}>
-              <CourseArt kind={course.art} label={course.title} />
-              <h3>{course.title}</h3>
-              <p>{course.description}</p>
-              <small>
-                {course.level} · {course.lessonCount} lecciones · {course.duration}
-              </small>
-            </Link>
-            {account && <FavoriteButton subject={course.subjectSlug} course={course.slug} favorite={favorites.has(`${course.subjectSlug}/${course.slug}`)} />}
-          </li>
-        ))}
+        {courses.map((course, index) => {
+          const key = `${course.subjectSlug}/${course.slug}`;
+          return (
+            <li key={key} style={{ "--i": index } as CSSProperties}>
+              <Link className="spotlight course-card" href={`/cursos/${course.slug}`}>
+                <CourseArt kind={course.art} label={course.title} />
+                <div className="course-card-heading">
+                  <h3>{course.title}</h3>
+                  {completed.has(key) && <span className="course-card-status">Completado</span>}
+                </div>
+                <p>{course.description}</p>
+                <small>{course.level} · {course.lessonCount} lecciones · {course.duration}</small>
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </main>
   );

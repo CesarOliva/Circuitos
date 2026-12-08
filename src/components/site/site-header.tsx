@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "./theme-toggle";
 import { BrandMark, type BrandSeccion } from "@/components/intro3d/brand";
-import { logout } from "@/app/iniciar-sesion/actions";
 
 const LINKS = [
   { href: "/", label: "Inicio" },
@@ -13,8 +12,7 @@ const LINKS = [
   { href: "/componentes", label: "Componentes" },
 ];
 
-/** Sección del sitio en la que está el usuario: decide qué LED del logo se enciende. Fuera de las
-    cuatro secciones (p. ej. Iniciar sesión) queda encendido el de Inicio. */
+/** Enciende el LED del logo correspondiente a la sección actual. */
 function seccionDe(pathname: string): BrandSeccion {
   if (pathname.startsWith("/simulador")) return "simulador";
   if (pathname.startsWith("/cursos")) return "cursos";
@@ -47,9 +45,9 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
           })}
         </nav>
         {signedIn ? (
-          <form className="site-auth-form" action={logout}>
-            <button className="site-login" type="submit">Cerrar sesión</button>
-          </form>
+          <Link className="site-login" href="/perfil" aria-current={pathname === "/perfil" ? "page" : undefined}>
+            Perfil
+          </Link>
         ) : (
           <Link
             className="site-login"

@@ -1,74 +1,61 @@
 "use server";
 
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
-import type { SavedCircuit } from "@/components/playground";
-import { accountDb } from "@/lib/account-db";
-import { signedInAccount } from "@/lib/account-session";
+import { revalidatePath } from "next/cache";
+import { isSavedCircuit } from "@/components/playground-circuit";
+import { accountDb, inAccountTransaction } from "@/lib/account-db";
+import { signedInUserId } from "@/lib/account-session";
+import { isProjectId } from "@/lib/saved-projects";
 
-type ProjectSummary = { id: string; nombre: string };
-const validId = (id: string) => /^[1-9][0-9]{0,19}$/.test(id);
+export type ProjectSaveState = { id: string | null; message: string; needsLogin?: boolean };
 
-export async function listProjects() {
-  const account = await signedInAccount();
-  if (!account) return { error: "Inicia sesión para ver tus proyectos." } as const;
+export async function saveProject(previous: ProjectSaveState, formData: FormData): Promise<ProjectSaveState> {
+  const id = previous?.id;
+  if (id !== null && !isProjectId(id)) return { id: null, message: "Proyecto no encontrado." };
 
-  const [rows] = await accountDb().execute<(RowDataPacket & ProjectSummary)[]>(
-    "SELECT CAST(id AS CHAR) AS id, nombre FROM trabajos WHERE usuario_id = ? ORDER BY id DESC",
-    [account.id],
-  );
-  return { projects: rows.map(({ id, nombre }) => ({ id, nombre })) };
-}
+  const userId = await signedInUserId();
+  if (!userId) return { id, message: "Inicia sesión para guardar el circuito.", needsLogin: true };
 
-export async function openProject(id: string) {
-  const account = await signedInAccount();
-  if (!account) return { error: "Inicia sesión para abrir tus proyectos." } as const;
-  if (!validId(id)) return { error: "Proyecto no encontrado." } as const;
+  const value = formData.get("nombre");
+  const nombre = typeof value === "string" ? value.trim() : "";
+  if (!nombre || nombre.length > 120) return { id, message: "Escribe un nombre de hasta 120 caracteres." };
 
-  const [rows] = await accountDb().execute<(RowDataPacket & { nombre: string; contenido: SavedCircuit })[]>(
-    "SELECT nombre, contenido FROM trabajos WHERE id = ? AND usuario_id = ?",
-    [id, account.id],
-  );
-  const project = rows[0];
-  if (!project) return { error: "Proyecto no encontrado." } as const;
-  return { nombre: project.nombre, contenido: project.contenido };
-}
-
-export async function saveProject(id: string | null, name: string, circuit: SavedCircuit) {
-  const account = await signedInAccount();
-  if (!account) return { error: "Inicia sesión para guardar tu proyecto." } as const;
-
-  const nombre = typeof name === "string" ? name.trim() : "";
-  if (!nombre || nombre.length > 120 || (id !== null && !validId(id))) {
-    return { error: "Escribe un nombre válido para el proyecto." } as const;
-  }
-  if (!Array.isArray(circuit?.layout?.parts) || !Array.isArray(circuit.layout.wires)
-    || typeof circuit.sketch !== "string"
-    || !["arduino-uno-r3", "esp32-devkit-v1"].includes(circuit.sketchBoard)) {
-    return { error: "El circuito no tiene un formato válido." } as const;
-  }
-
-  const serialized = JSON.stringify(circuit);
-  const db = accountDb();
-  if (id) {
-    const [result] = await db.execute<ResultSetHeader>(
-      "UPDATE trabajos SET nombre = ?, contenido = ? WHERE id = ? AND usuario_id = ?",
-      [nombre, serialized, id, account.id],
-    );
-    if (!result.affectedRows) return { error: "Proyecto no encontrado." } as const;
-    return { id, nombre };
-  }
-
-  const connection = await db.getConnection();
+  const contenido = formData.get("circuito");
+  if (typeof contenido !== "string") return { id, message: "El circuito no tiene un formato válido." };
+  let circuito: unknown;
   try {
-    await connection.execute(
-      "INSERT INTO trabajos (usuario_id, nombre, contenido) VALUES (?, ?, ?)",
-      [account.id, nombre, serialized],
-    );
-    const [[row]] = await connection.query<(RowDataPacket & { id: string })[]>(
-      "SELECT CAST(LAST_INSERT_ID() AS CHAR) AS id",
-    );
-    return { id: row.id, nombre };
-  } finally {
-    connection.release();
+    circuito = JSON.parse(contenido);
+  } catch {
+    return { id, message: "El circuito no tiene un formato válido." };
   }
+  if (!isSavedCircuit(circuito)) return { id, message: "El circuito no tiene un formato válido." };
+
+  let savedId = id;
+  try {
+    if (id) {
+      const [result] = await accountDb().execute<ResultSetHeader>(
+        `UPDATE proyectos_guardados SET nombre = ?, circuito = ?
+         WHERE id = CAST(? AS UNSIGNED) AND usuario_id = CAST(? AS UNSIGNED)`,
+        [nombre, contenido, id, userId],
+      );
+      if (!result.affectedRows) return { id, message: "Proyecto no encontrado." };
+    } else {
+      savedId = await inAccountTransaction(async connection => {
+        await connection.execute(
+          "INSERT INTO proyectos_guardados (usuario_id, nombre, circuito) VALUES (?, ?, ?)",
+          [userId, nombre, contenido],
+        );
+        const [[row]] = await connection.query<(RowDataPacket & { id: string })[]>(
+          "SELECT CAST(LAST_INSERT_ID() AS CHAR) AS id",
+        );
+        return row.id;
+      });
+    }
+  } catch (error) {
+    console.error("Error al guardar el circuito", error instanceof Error ? error.name : "Error");
+    return { id, message: "No se pudo guardar el circuito. Intenta de nuevo." };
+  }
+
+  revalidatePath("/perfil");
+  return { id: savedId, message: "Proyecto guardado." };
 }

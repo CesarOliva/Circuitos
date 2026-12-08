@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { BB_COLUMNS, BB_H, BB_HOLES, BB_HOLE, BB_LABEL_X, BB_LETTERS, BB_NUMBER_Y, BB_PITCH, BB_RAIL_LINES, BB_STRIPS, BB_W, bbX, bbY } from "@/components/breadboard";
+import { BB_H, BB_LETTERS, BB_NUMBER_Y, BB_PITCH, bbY, getBreadboardLayout, type BreadboardLayout } from "@/components/breadboard";
 import type { Built, Palette } from "./model";
 
 // The body's thickness and the holes' size, in model units.
@@ -18,13 +18,14 @@ const BLUE = "#2c6fd1";
 // The playground's protoboard: a white plastic block, its face printed like the 2D card's, one hole per terminal.
 // It keeps buildModel's conventions (x and y on the board, z up, mirrored root) so the table can place it like any part;
 // `scale` turns the shared canvas layout into model units.
-export function buildBreadboard(palette: Palette, scale: number): Built {
+export function buildBreadboard(palette: Palette, scale: number, layout: BreadboardLayout = getBreadboardLayout()): Built {
+  const { width, columns, start, end, labelX, railLines, xAt, holes: sockets, holeById, strips, long } = layout;
   const root = new THREE.Group();
   root.scale.y = -1;
   root.rotation.x = -Math.PI / 2;
   const disposables: Array<{ dispose(): void }> = [];
   const own = <T extends { dispose(): void }>(item: T) => (disposables.push(item), item);
-  const w = BB_W * scale;
+  const w = width * scale;
   const d = BB_H * scale;
 
   // The block, its corners rounded and its edges eased.
@@ -51,37 +52,43 @@ export function buildBreadboard(palette: Palette, scale: number): Built {
 
   // The face: channel, rail lines, numbers and letters, drawn once onto a texture laid over the top.
   const canvas = document.createElement("canvas");
-  canvas.width = BB_W * PRINT;
-  canvas.height = BB_H * PRINT;
+  const resolution = Math.min(PRINT, 4096 / width);
+  canvas.width = Math.ceil(width * resolution);
+  canvas.height = Math.ceil(BB_H * resolution);
   const context = canvas.getContext("2d")!;
-  context.scale(PRINT, PRINT);
-  context.translate(BB_W / 2, BB_H / 2);
+  context.scale(canvas.width / width, canvas.height / BB_H);
+  context.translate(width / 2, BB_H / 2);
   const channel = context.createLinearGradient(0, -4, 0, 4);
   channel.addColorStop(0, "rgb(0 0 0 / 30%)");
   channel.addColorStop(0.5, "rgb(0 0 0 / 12%)");
   channel.addColorStop(1, "rgb(255 255 255 / 0%)");
   context.fillStyle = channel;
-  context.fillRect(-BB_W / 2, -4, BB_W, 8);
-  const span = [bbX(1) - BB_PITCH * 0.6, bbX(BB_COLUMNS) + BB_PITCH * 0.6];
+  context.fillRect(long ? start : -width / 2, -4, long ? end - start : width, 8);
+  if (long) {
+    context.fillStyle = "#d6d3ca";
+    for (const side of [-1, 1]) context.fillRect(-width / 2 + 2, side * 83 - 1, width - 4, 2);
+  }
   context.lineWidth = 1.3;
   context.textAlign = "center";
   context.textBaseline = "middle";
-  for (const line of BB_RAIL_LINES) {
+  for (const line of railLines) {
     context.strokeStyle = context.fillStyle = line.sign === "+" ? RED : BLUE;
     context.beginPath();
-    context.moveTo(span[0], line.y);
-    context.lineTo(span[1], line.y);
+    for (const [x1, x2] of line.segments) {
+      context.moveTo(x1, line.y);
+      context.lineTo(x2, line.y);
+    }
     context.stroke();
     context.font = "700 9px Arial, sans-serif";
-    for (const side of [-1, 1]) context.fillText(line.sign === "+" ? "+" : "−", side * BB_LABEL_X, line.y);
+    for (const side of [-1, 1]) context.fillText(line.sign === "+" ? "+" : "−", side * labelX, line.y);
   }
   context.fillStyle = INK;
   context.font = "600 6.5px ui-monospace, Menlo, Consolas, monospace";
-  for (let column = 1; column <= BB_COLUMNS; column++) {
-    if (column !== 1 && column % 5) continue;
-    for (const side of [-1, 1]) context.fillText(String(column), bbX(column), side * BB_NUMBER_Y);
+  for (let column = 1; column <= columns; column++) {
+    if (column !== 1 && column !== columns && column % 5) continue;
+    for (const side of [-1, 1]) context.fillText(String(column), xAt(column), side * BB_NUMBER_Y);
   }
-  for (const letter of BB_LETTERS) for (const side of [-1, 1]) context.fillText(letter, side * BB_LABEL_X, bbY(letter));
+  for (const letter of BB_LETTERS) for (const side of [-1, 1]) context.fillText(letter, side * labelX, bbY(letter));
   const texture = own(new THREE.CanvasTexture(canvas));
   // the root's mirror flips the plane's v axis, so the canvas goes in unflipped
   texture.flipY = false;
@@ -97,17 +104,17 @@ export function buildBreadboard(palette: Palette, scale: number): Built {
   // The holes, one instance each, so a hole and its strip can light up on their own.
   const pocket = own(new THREE.BoxGeometry(HOLE, HOLE, HOLE_DEPTH));
   pocket.translate(0, 0, HEIGHT - HOLE_DEPTH / 2 + 2 * FACE_LAYER_GAP);
-  const holes = new THREE.InstancedMesh(pocket, own(new THREE.MeshBasicMaterial({ color: "#ffffff" })), BB_HOLES.length);
+  const holes = new THREE.InstancedMesh(pocket, own(new THREE.MeshBasicMaterial({ color: "#ffffff" })), sockets.length);
   holes.raycast = () => {};
   // Wide invisible targets over every hole, for the pointer.
   const cell = own(new THREE.BoxGeometry(BB_PITCH * scale * 0.94, BB_PITCH * scale * 0.94, 1.2));
   cell.translate(0, 0, HEIGHT + 0.6);
-  const targets = new THREE.InstancedMesh(cell, own(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })), BB_HOLES.length);
-  targets.userData.instances = BB_HOLES.map(hole => hole.id);
+  const targets = new THREE.InstancedMesh(cell, own(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })), sockets.length);
+  targets.userData.instances = sockets.map(hole => hole.id);
   const place = new THREE.Matrix4();
   const base = new THREE.Color("#1b1c20");
   const ends = new Map<string, THREE.Vector3>();
-  for (const hole of BB_HOLES) {
+  for (const hole of sockets) {
     place.makeTranslation(hole.x * scale, hole.y * scale, 0);
     holes.setMatrixAt(hole.index, place);
     targets.setMatrixAt(hole.index, place);
@@ -129,14 +136,14 @@ export function buildBreadboard(palette: Palette, scale: number): Built {
     extent: shell.boundingBox!.clone(),
     // The marked holes in the accent, and every hole joined to them a little less.
     tint(marks) {
-      for (const hole of BB_HOLES) holes.setColorAt(hole.index, base);
+      for (const hole of sockets) holes.setColorAt(hole.index, base);
       for (const [id, strength] of marks) {
-        const hole = BB_HOLE.get(id);
+        const hole = holeById.get(id);
         if (!hole) continue;
-        for (const mate of BB_STRIPS[hole.strip]) holes.setColorAt(BB_HOLE.get(mate)!.index, colour.copy(base).lerp(accent, strength));
+        for (const mate of strips[hole.strip]) holes.setColorAt(holeById.get(mate)!.index, colour.copy(base).lerp(accent, strength));
       }
       for (const [id] of marks) {
-        const hole = BB_HOLE.get(id);
+        const hole = holeById.get(id);
         if (hole) holes.setColorAt(hole.index, bright);
       }
       holes.instanceColor!.needsUpdate = true;

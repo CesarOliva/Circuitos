@@ -1013,26 +1013,25 @@ def wide_rail_bridges(rgb: np.ndarray, columns: np.ndarray, padding: int = 0) ->
         "+": visible & ((hue <= 12) | (hue >= 165)),
         "-": visible & (hue >= 85) & (hue <= 137),
     }
+    cut = len(columns) // 2
+    center = (columns[(len(columns) - 1) // 2] + columns[cut]) / 2
+    left = round(center - 2.5 * pitch)
+    right = round(center + 2.5 * pitch)
+    before, after = center - pitch / 2 - left, center + pitch / 2 - left
     bridges = []
-    for cut in range(30, len(columns), 30):
-        left = round(columns[cut - 1] - 2 * pitch)
-        right = round(columns[cut] + 2 * pitch)
-        for side, band in (("top", slice(0, padding + round(height * 0.27))), ("bottom", slice(padding + round(height * 0.77), None))):
-            for sign, mask in masks.items():
-                region = mask[band, left:right].astype(np.uint8)
-                lines = cv2.HoughLinesP(
-                    region, 1, np.pi / 180, round(1.5 * pitch),
-                    minLineLength=round(2 * pitch), maxLineGap=round(pitch * 0.3),
-                )
-                if lines is None:
-                    continue
-                before, after = columns[cut - 1] - left, columns[cut] - left
-                if any(
-                    min(x1, x2) <= before and max(x1, x2) >= after
-                    and abs(y2 - y1) <= max(2, abs(x2 - x1) * 0.12)
-                    for x1, y1, x2, y2 in lines.reshape(-1, 4)
-                ):
-                    bridges.append({"afterColumn": cut, "rail": side + sign})
+    for side, band in (("top", slice(0, padding + round(height * 0.27))), ("bottom", slice(padding + round(height * 0.77), None))):
+        for sign, mask in masks.items():
+            region = mask[band, left:right].astype(np.uint8)
+            lines = cv2.HoughLinesP(
+                region, 1, np.pi / 180, round(1.5 * pitch),
+                minLineLength=round(2 * pitch), maxLineGap=round(pitch * 0.3),
+            )
+            if lines is not None and any(
+                min(x1, x2) <= before and max(x1, x2) >= after
+                and abs(y2 - y1) <= max(2, abs(x2 - x1) * 0.12)
+                for x1, y1, x2, y2 in lines.reshape(-1, 4)
+            ):
+                bridges.append({"afterColumn": cut, "rail": side + sign})
     return bridges
 
 
@@ -1792,6 +1791,7 @@ def process_image(
             **calibration,
             **({
                 "columns": (grid[0] / width - 0.5).tolist(),
+                "railSplitAfter": len(grid[0]) // 2,
                 "railBridges": rail_bridges,
             } if grid else {}),
             "holes": {name: {"x": float(x / width - 0.5), "y": float(y / height - 0.5)}

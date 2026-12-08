@@ -1,4 +1,4 @@
-import { BREADBOARD_GROUPS, BREADBOARD_RAILS, BREADBOARD_ROWS, Breadboard } from "@simulacion/index";
+import { BREADBOARD_GROUPS, BREADBOARD_RAILS, BREADBOARD_ROWS, Breadboard, type BreadboardOptions } from "@simulacion/index";
 
 // The protoboard's face in playground canvas units, centred on its middle; the 2D card draws it as is
 // and the 3D model scales it onto the table. Numbered columns run left to right, rows a–e and f–j sit
@@ -33,21 +33,13 @@ const ROW_Y: Record<string, number> = {
   f: 1, g: 2, h: 3, i: 4, j: 5,
   "bottom-": 7.6, "bottom+": 8.6,
 };
-export const BB_ROWS = Object.keys(ROW_Y);
+const BB_ROWS = Object.keys(ROW_Y);
 export const BB_LETTERS: readonly string[] = BREADBOARD_GROUPS;
 
-export const bbX = (column: number) => (column - (BB_COLUMNS + 1) / 2) * BB_PITCH;
+export const bbX = (column: number, columns = BB_COLUMNS) => (column - (columns + 1) / 2) * BB_PITCH;
 export const bbY = (row: string) => ROW_Y[row] * BB_PITCH;
 // Where the column numbers are printed, and the red and blue lines that mark each rail.
 export const BB_NUMBER_Y = 6.3 * BB_PITCH;
-export const BB_LABEL_X = (BB_COLUMNS / 2 + 1.15) * BB_PITCH;
-export const BB_RAIL_LINES = [
-  { y: -9.25 * BB_PITCH, sign: "+" },
-  { y: -6.95 * BB_PITCH, sign: "-" },
-  { y: 6.95 * BB_PITCH, sign: "-" },
-  { y: 9.25 * BB_PITCH, sign: "+" },
-] as const;
-
 export interface Hole {
   id: string;
   x: number;
@@ -57,18 +49,56 @@ export interface Hole {
   index: number;
 }
 
-export const BB_STRIPS = new Breadboard("layout").getConnectedTerminalGroups();
-const stripOf = new Map(BB_STRIPS.flatMap((strip, index) => strip.map(id => [id, index] as const)));
+function makeBreadboardLayout(options?: BreadboardOptions) {
+  const columns = options?.columns ?? BB_COLUMNS;
+  const long = columns > BB_COLUMNS;
+  const width = BB_W + (columns - BB_COLUMNS) * BB_PITCH;
+  const xAt = (column: number) => bbX(column, columns);
+  const yAt = (row: string) => bbY(long && row.startsWith("bottom") ? row === "bottom+" ? "bottom-" : "bottom+" : row);
+  const strips = new Breadboard("layout", options).getConnectedTerminalGroups();
+  const stripOf = new Map(strips.flatMap((strip, index) => strip.map(id => [id, index] as const)));
+  const holes: Hole[] = BB_ROWS.flatMap((row, rowIndex) => Array.from({ length: columns }, (_, index) => {
+    const id = `${row}${index + 1}`;
+    // Leave a wider gap between groups of rail sockets without changing the terminal-bank pitch.
+    const railOffset = long && row.length > 1 ? (2 - index % 5) * 0.8 : 0;
+    return { id, x: xAt(index + 1) + railOffset, y: yAt(row), strip: stripOf.get(id)!, index: rowIndex * columns + index };
+  }));
+  const holeById = new Map(holes.map(hole => [hole.id, hole]));
+  const start = xAt(1) - BB_PITCH * 0.6;
+  const end = xAt(columns) + BB_PITCH * 0.6;
+  const split = xAt((options?.railSplitAfter ?? BB_COLUMNS) + 0.5);
+  const railLines = BREADBOARD_RAILS.map(rail => {
+    const y = yAt(rail);
+    const lineY = y + Math.sign(y) * (Math.abs(y / BB_PITCH) > 8 ? 0.65 : -0.65) * BB_PITCH;
+    return {
+      y: lineY,
+      sign: rail.endsWith("+") ? "+" : "-",
+      segments: long && !options?.continuousRails?.includes(rail)
+        ? [[start, split - 7], [split + 7, end]]
+        : [[start, end]],
+    };
+  });
+  return { columns, long, width, xAt, yAt, strips, holes, holeById, start, end, railLines, labelX: (columns / 2 + 1.15) * BB_PITCH };
+}
 
-export const BB_HOLES: Hole[] = BB_ROWS.flatMap(row => Array.from({ length: BB_COLUMNS }, (_, column) => `${row}${column + 1}`)).map((id, index) => {
-  const row = id.replace(/\d+$/, "");
-  return { id, x: bbX(Number(id.slice(row.length))), y: bbY(row), strip: stripOf.get(id)!, index };
-});
-export const BB_HOLE = new Map(BB_HOLES.map(hole => [hole.id, hole]));
+export type BreadboardLayout = ReturnType<typeof makeBreadboardLayout>;
+const defaultLayout = makeBreadboardLayout();
+const layouts = new Map<string, BreadboardLayout>();
+
+export function getBreadboardLayout(options?: BreadboardOptions): BreadboardLayout {
+  if (!options) return defaultLayout;
+  const key = [options.columns, options.railSplitAfter ?? BB_COLUMNS, ...BREADBOARD_RAILS.filter(rail => options.continuousRails?.includes(rail))].join("/");
+  let layout = layouts.get(key);
+  if (!layout) {
+    layout = makeBreadboardLayout(options);
+    layouts.set(key, layout);
+  }
+  return layout;
+}
 
 // The box round every hole of one strip, for marking what a hole is joined to.
-export function stripBox(strip: number, pad = BB_PITCH * 0.42) {
-  const holes = BB_STRIPS[strip].map(id => BB_HOLE.get(id)!);
+export function stripBox(layout: BreadboardLayout, strip: number, pad = BB_PITCH * 0.42) {
+  const holes = layout.strips[strip].map(id => layout.holeById.get(id)!);
   const xs = holes.map(hole => hole.x);
   const ys = holes.map(hole => hole.y);
   const [x, y] = [Math.min(...xs) - pad, Math.min(...ys) - pad];

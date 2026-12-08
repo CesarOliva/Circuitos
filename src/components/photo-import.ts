@@ -2,6 +2,8 @@
 //  - protoboard_mapper (Grounding DINO): protoboard, perspectiva y cables.
 //  - Modal (SAM 3 + clasificador DINOv2): qué es cada componente y con cuánta confianza.
 
+import { BREADBOARD_ROWS, LONG_BREADBOARD_COLUMNS, MAX_BREADBOARD_COLUMNS } from "../../simulacion/src/components/passive/Breadboard.ts";
+
 export type SamComponent = {
   id: number;
   type: string;
@@ -23,6 +25,7 @@ export type PhotoWire = { from: PhotoPoint; to: PhotoPoint; via: PhotoPoint[]; f
 export type PhotoAnalysis<Wire = PhotoWire> = {
   breadboard: boolean;
   columns?: number[];
+  railSplitAfter?: number;
   railBridges?: { afterColumn: number; rail: "top+" | "top-" | "bottom+" | "bottom-" }[];
   image?: { width: number; height: number };
   homography?: number[][]; // píxeles de la foto -> píxeles del tablero rectificado
@@ -33,18 +36,16 @@ export type PhotoAnalysis<Wire = PhotoWire> = {
   error?: string;
 };
 
-export function splitPhotoHole(id: string, columnsPerBoard: number, totalColumns: number) {
+export function photoHoleColumn(id: string) {
   const match = /^([a-j]|(?:top|bottom)[+-])(\d+)$/.exec(id);
-  if (!match) return null;
-  const column = Number(match[2]) - 1;
-  if (column < 0 || column >= totalColumns) return null;
-  return { section: Math.floor(column / columnsPerBoard), hole: `${match[1]}${column % columnsPerBoard + 1}` };
+  return match ? Number(match[2]) : 0;
 }
 
-export function retainedPhotoColumns(total: number, columnsPerBoard: number, usedSections: Iterable<number>) {
-  const complete = Math.floor(total / columnsPerBoard);
-  if (complete === 0 || total % columnsPerBoard === 0) return total;
-  return [...usedSections].some(section => section >= complete) ? total : complete * columnsPerBoard;
+export function photoBreadboardColumns(detected: number, occupied: number[]) {
+  if (detected <= BREADBOARD_ROWS) return BREADBOARD_ROWS;
+  return occupied.some(column => column > LONG_BREADBOARD_COLUMNS && column <= detected)
+    ? Math.min(detected, MAX_BREADBOARD_COLUMNS)
+    : LONG_BREADBOARD_COLUMNS;
 }
 
 export function photoColumn(x: number, columns: number[]) {

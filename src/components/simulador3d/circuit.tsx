@@ -3,7 +3,8 @@
 import * as React from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { BB_HOLES, BB_PITCH, PLAYGROUND_PIN_POSITIONS } from "@/components/breadboard";
+import { BB_PITCH, PLAYGROUND_PIN_POSITIONS, getBreadboardLayout } from "@/components/breadboard";
+import type { BreadboardOptions } from "@simulacion/index";
 import { BOARD, BOARD_T, CY, STANDOFF_H, TABLE_SCALE } from "@/components/simulador/layout";
 import { BREADBOARD_HEIGHT, buildBreadboard } from "./breadboard";
 import { buildModel, type Built, type ModelSpec, type Mount, type Palette } from "./model";
@@ -32,6 +33,7 @@ export interface TerminalRef {
 // One part of the playground: its model, where it sits on the 2D canvas, and whether it is lit.
 export interface Placed {
   spec: ModelSpec;
+  breadboard?: BreadboardOptions;
   x: number;
   y: number;
   rotation: 0 | 1 | 2 | 3;
@@ -85,7 +87,7 @@ function nearestHoleAlignment(part: Placed, boards: Placed[]) {
   let nearest: { x: number; y: number; dx: number; dy: number; distance: number } | null = null;
   for (const [dx, dy] of pins) {
     const [rotatedX, rotatedY] = rotateCanvasOffset(dx, dy, part.rotation);
-    for (const board of boards) for (const hole of BB_HOLES) {
+    for (const board of boards) for (const hole of getBreadboardLayout(board.breadboard).holes) {
       const [holeXOffset, holeYOffset] = rotateCanvasOffset(hole.x, hole.y, board.rotation);
       const x = board.x + holeXOffset;
       const y = board.y + holeYOffset;
@@ -221,13 +223,13 @@ class Table {
       seen.add(id);
       const alignment = nearestHoleAlignment(part, boards);
       const pinTargets = alignment?.pinTargets;
-      const key = JSON.stringify([mount, part.spec.type, part.spec.terminals.map((terminal) => terminal.id), part.spec.properties, Boolean(part.burnt), pinTargets]);
+      const key = JSON.stringify([mount, part.spec.type, part.spec.terminals.map((terminal) => terminal.id), part.spec.properties, Boolean(part.burnt), pinTargets, part.breadboard]);
       let slot = this.slots.get(id);
       if (slot && slot.key !== key) {
         this.drop(id);
         slot = undefined;
       }
-      slot ??= this.place(part.spec, mount, key, Boolean(part.burnt), pinTargets);
+      slot ??= this.place(part, mount, key, pinTargets);
       slot.group.rotation.y = -part.rotation * Math.PI / 2;
       slot.group.position.copy(toTable(part.x + (alignment?.offset[0] ?? 0), part.y + (alignment?.offset[1] ?? 0))).setY(slot.lift);
       slot.mark.visible = selectedIds.includes(id);
@@ -265,9 +267,9 @@ class Table {
     this.invalidate();
   }
 
-  private place(spec: ModelSpec, mount: Mount, key: string, burnt = false, pinTargets?: Array<[number, number]>): Slot {
+  private place({ spec, breadboard, burnt }: Placed, mount: Mount, key: string, pinTargets?: Array<[number, number]>): Slot {
     // The protoboard is what the parts get wired through, the same however they are mounted.
-    const built = spec.type === "breadboard" ? buildBreadboard(this.palette, SCALE) : buildModel(spec, this.palette, mount, burnt ? { burnt: true } : {}, pinTargets);
+    const built = spec.type === "breadboard" ? buildBreadboard(this.palette, SCALE, getBreadboardLayout(breadboard)) : buildModel(spec, this.palette, mount, burnt ? { burnt: true } : {}, pinTargets);
     // Each model brings its own shadow catcher; the table has one for all of them.
     for (const child of built.root.children) if (child.userData.ground) child.visible = false;
     const group = new THREE.Group();

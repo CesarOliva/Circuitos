@@ -121,6 +121,15 @@ class CoordinateMappingTests(unittest.TestCase):
             {"afterColumn": 30, "rail": "bottom-"},
         ])
 
+    def test_odd_width_checks_the_center_of_the_rail(self):
+        rgb = np.full((460, 800, 3), 225, dtype=np.uint8)
+        columns = np.arange(63) * 12 + 24
+        center = columns[31]
+        cv2.line(rgb, (20, 20), (center - 6, 20), (210, 50, 50), 3)
+        cv2.line(rgb, (center + 6, 20), (780, 20), (210, 50, 50), 3)
+        cv2.line(rgb, (20, 46), (780, 46), (50, 100, 220), 3)
+        self.assertEqual(wide_rail_bridges(rgb, columns), [{"afterColumn": 31, "rail": "top-"}])
+
     def test_maps_the_dip_switch_prompt_to_a_component(self):
         self.assertEqual(canonical_label("red DIP switch with white toggles"), "switch")
 

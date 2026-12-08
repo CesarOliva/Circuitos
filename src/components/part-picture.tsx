@@ -20,6 +20,14 @@ const PICTURES: Record<string, ReactNode> = {
     {[11.6, 14, 19, 21.4, 27.6, 30, 35, 37.4].map(y => Array.from({ length: 13 }, (_, index) => <rect key={`${y}-${index}`} x={6.6 + index * 2.8} y={y - 0.6} width="1.2" height="1.2" fill="#2b2b2f" />))}
     <rect x="4.5" y="8.5" width="39" height=".7" rx=".35" fill={SHINE} opacity=".7" />
   </>,
+  "breadboard-long": <>
+    <rect x="2" y="15" width="44" height="18" rx="1.5" fill="#f2f1ec" />
+    <path d="M3 24h42M3 19.7h42M3 28.3h42" stroke="#c6c3ba" strokeWidth=".55" />
+    <path d="M4 16.3h18.8m2.4 0H44M4 30.1h18.8m2.4 0H44" stroke="#d8433f" strokeWidth=".55" />
+    <path d="M4 18.7h18.8m2.4 0H44M4 32h18.8m2.4 0H44" stroke="#2c6fd1" strokeWidth=".55" />
+    <path d="M4.4 17.5h17.8m3.6 0h17.8M4.4 30.9h17.8m3.6 0h17.8M4.4 21h39.2m-39.2 1.4h39.2m-39.2 3.2h39.2m-39.2 1.4h39.2"
+      stroke="#2a2b30" strokeWidth=".7" strokeDasharray=".64 .94" />
+  </>,
   battery: <>
     <rect x="12" y="13" width="24" height="32" rx="3" fill="#2b2b2f" />
     <rect x="12" y="21" width="24" height="16" fill="#c99a2e" />

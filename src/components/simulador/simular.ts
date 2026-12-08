@@ -17,9 +17,10 @@ import {
   Switch,
   Transistor,
   UltrasonicSensor,
+  type BreadboardOptions,
   type SimulationResult,
 } from "@simulacion/index";
-import { BB_HOLE } from "../breadboard";
+import { getBreadboardLayout } from "../breadboard";
 import {
   COMPONENT_SPECS,
   analizarConexiones,
@@ -35,7 +36,8 @@ import {
 } from "@/data/componentSpecs";
 
 export type Kind = ComponentKind;
-export type Part = Pieza & { x: number; y: number };
+type NetworkPart = { id: string; kind: string; breadboard?: BreadboardOptions };
+export type Part = Pieza & Pick<NetworkPart, "breadboard"> & { x: number; y: number };
 export type TerminalRef = { componentId: string; terminalId: string };
 export type Wire = { id: string; from: TerminalRef; to: TerminalRef };
 
@@ -43,10 +45,10 @@ export type Wire = { id: string; from: TerminalRef; to: TerminalRef };
  * The simulator instance for a placed part. Field values are converted to SI with the schema's `aSI`.
  * `seguro` clamps an out-of-range value so the part can still be drawn (3D view) while it is flagged.
  */
-export function createComponent(part: Pieza, { seguro = false, failure }: { seguro?: boolean; failure?: FalloAutomatico } = {}) {
+export function createComponent(part: Pieza & Pick<NetworkPart, "breadboard">, { seguro = false, failure }: { seguro?: boolean; failure?: FalloAutomatico } = {}) {
   const value = (seguro ? valorSeguro(part) : part.value) * (COMPONENT_SPECS[part.kind].valor?.aSI ?? 1);
   switch (part.kind) {
-    case "breadboard": return new Breadboard(part.id);
+    case "breadboard": return new Breadboard(part.id, part.breadboard);
     case "battery": return new DCVoltageSource(part.id, value);
     case "resistor": {
       const resistor = new Resistor(part.id, value);
@@ -84,10 +86,12 @@ for (const spec of Object.values(COMPONENT_SPECS)) {
 }
 
 /** Union-find over terminal keys: a breadboard hole stands for its whole strip. */
-function redes(parts: Array<{ id: string; kind: string }>, wires: Array<Pick<Wire, "from" | "to">>) {
-  const boards = new Set(parts.filter((part) => part.kind === "breadboard").map((part) => part.id));
-  const key = ({ componentId, terminalId }: TerminalRef) =>
-    JSON.stringify(boards.has(componentId) ? [componentId, "strip", BB_HOLE.get(terminalId)!.strip] : [componentId, terminalId]);
+function redes(parts: NetworkPart[], wires: Array<Pick<Wire, "from" | "to">>) {
+  const boards = new Map(parts.filter(part => part.kind === "breadboard").map(part => [part.id, getBreadboardLayout(part.breadboard)]));
+  const key = ({ componentId, terminalId }: TerminalRef) => {
+    const hole = boards.get(componentId)?.holeById.get(terminalId);
+    return JSON.stringify(hole ? [componentId, "strip", hole.strip] : [componentId, terminalId]);
+  };
   const parent = new Map<string, string>();
   const find = (id: string): string => {
     const up = parent.get(id) ?? id;
@@ -102,7 +106,7 @@ function redes(parts: Array<{ id: string; kind: string }>, wires: Array<Pick<Wir
 
 // The protoboard isn't simulated as a part: every terminal wired into the same strip, or straight to another, is one node,
 // and the circuit gets the connections that join each node's terminals. `incluidas` limits it to the parts being solved.
-export function netlist(parts: Array<{ id: string; kind: string }>, wires: Array<Pick<Wire, "from" | "to">>, incluidas?: ReadonlySet<string>) {
+export function netlist(parts: NetworkPart[], wires: Array<Pick<Wire, "from" | "to">>, incluidas?: ReadonlySet<string>) {
   const { boards, key, find } = redes(parts, wires);
   const terminals = new Map<string, TerminalRef>();
   for (const wire of wires) {

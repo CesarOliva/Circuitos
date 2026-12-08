@@ -1,4 +1,5 @@
 import { COMPONENT_SPECS, type ComponentKind } from "@/data/componentSpecs";
+import { BREADBOARD_RAILS, LONG_BREADBOARD_COLUMNS, MAX_BREADBOARD_COLUMNS, type BreadboardOptions, type BreadboardRail } from "@simulacion/index";
 import type { PhotoMeta } from "./photo-import";
 
 export type SketchBoard = "arduino-uno-r3" | "esp32-devkit-v1";
@@ -13,13 +14,14 @@ export type Part = CanvasPoint & {
   position?: number;
   polarity?: "NPN" | "PNP";
   vertical?: boolean;
+  breadboard?: BreadboardOptions;
   photo?: PhotoMeta;
   photoColumns?: { start: number; end: number };
 };
 export type TerminalRef = { componentId: string; terminalId: string };
 export type PhotoRoute = { from: CanvasPoint; to: CanvasPoint; via: CanvasPoint[] };
 export type Wire = { id: string; from: TerminalRef; to: TerminalRef; photoRoute?: PhotoRoute; color?: string };
-export type CircuitLayout = { parts: Part[]; wires: Wire[]; width?: number };
+export type CircuitLayout = { parts: Part[]; wires: Wire[]; width?: number; height?: number };
 export type SavedCircuit = { layout: CircuitLayout; sketch: string; sketchBoard: SketchBoard };
 export type OpenedProject = { id: string; nombre: string; circuito: SavedCircuit };
 
@@ -48,6 +50,14 @@ function isPart(value: unknown): value is Part {
     && (value.position === undefined || isNumber(value.position))
     && (value.polarity === undefined || value.polarity === "NPN" || value.polarity === "PNP")
     && (value.vertical === undefined || typeof value.vertical === "boolean")
+    && (value.breadboard === undefined || (value.kind === "breadboard" && isRecord(value.breadboard)
+      && isNumber(value.breadboard.columns) && Number.isSafeInteger(value.breadboard.columns)
+      && value.breadboard.columns >= LONG_BREADBOARD_COLUMNS && value.breadboard.columns <= MAX_BREADBOARD_COLUMNS
+      && (value.breadboard.railSplitAfter === undefined || (isNumber(value.breadboard.railSplitAfter)
+        && Number.isInteger(value.breadboard.railSplitAfter) && value.breadboard.railSplitAfter > 0
+        && value.breadboard.railSplitAfter < value.breadboard.columns))
+      && (value.breadboard.continuousRails === undefined || (Array.isArray(value.breadboard.continuousRails)
+        && value.breadboard.continuousRails.every(rail => BREADBOARD_RAILS.includes(rail as BreadboardRail))))))
     && (value.photo === undefined || (isPoint(value.photo) && typeof value.photo.board === "string"
       && (value.photo.confidence === null || isNumber(value.photo.confidence))
       && (value.photo.samType === undefined || typeof value.photo.samType === "string")
@@ -72,6 +82,7 @@ export function isSavedCircuit(value: unknown): value is SavedCircuit {
   return isRecord(value) && typeof value.sketch === "string" && isSketchBoard(value.sketchBoard)
     && isRecord(value.layout)
     && (value.layout.width === undefined || (isNumber(value.layout.width) && value.layout.width > 0))
+    && (value.layout.height === undefined || (isNumber(value.layout.height) && value.layout.height > 0))
     && Array.isArray(value.layout.parts) && value.layout.parts.every(isPart)
     && Array.isArray(value.layout.wires) && value.layout.wires.every(isWire);
 }

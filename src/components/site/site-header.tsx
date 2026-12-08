@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "./theme-toggle";
+import { ProfileAvatar } from "./profile-avatar";
 import { BrandMark, type BrandSeccion } from "@/components/intro3d/brand";
+import type { ProfileAvatarId } from "@/lib/profile-avatars";
 
 const LINKS = [
   { href: "/", label: "Inicio" },
@@ -20,7 +22,7 @@ function seccionDe(pathname: string): BrandSeccion {
   return "inicio";
 }
 
-export function SiteHeader({ signedIn }: { signedIn: boolean }) {
+export function SiteHeader({ avatar }: { avatar: ProfileAvatarId | null }) {
   const pathname = usePathname();
   return (
     <header className="site-header">
@@ -44,9 +46,11 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
             );
           })}
         </nav>
-        {signedIn ? (
-          <Link className="site-login" href="/perfil" aria-current={pathname === "/perfil" ? "page" : undefined}>
-            Perfil
+        <ThemeToggle />
+        {avatar ? (
+          <Link className="site-login site-profile-link" href="/perfil" aria-current={pathname === "/perfil" ? "page" : undefined}>
+            <ProfileAvatar id={avatar} size={26} />
+            <span>Perfil</span>
           </Link>
         ) : (
           <Link
@@ -57,7 +61,6 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
             Iniciar sesión
           </Link>
         )}
-        <ThemeToggle />
       </div>
     </header>
   );

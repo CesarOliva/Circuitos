@@ -5,6 +5,7 @@ import "@/components/site/site.css";
 import { SiteHeader } from "@/components/site/site-header";
 import { SpotlightTracker } from "@/components/site/spotlight-tracker";
 import { signedInUserId } from "@/lib/account-session";
+import { accountProfile } from "@/lib/account-profile";
 
 export const metadata: Metadata = {
   title: {
@@ -21,7 +22,8 @@ const plexMono = IBM_Plex_Mono({ subsets: ["latin", "latin-ext"], weight: ["400"
 
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const signedIn = Boolean(await signedInUserId());
+  const userId = await signedInUserId();
+  const account = userId ? await accountProfile(userId) : null;
 
   return (
     <html
@@ -31,7 +33,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${plexSans.variable} ${plexMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <SiteHeader signedIn={signedIn} />
+        <SiteHeader avatar={account?.avatar ?? null} />
         <SpotlightTracker />
         {children}
       </body>

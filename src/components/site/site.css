@@ -13,6 +13,7 @@
 }
 
 .site-header {
+  --site-nav-ink: #fff;
   position: sticky;
   top: 0;
   z-index: 100;
@@ -21,6 +22,10 @@
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+[data-theme="light"] .site-header {
+  --site-nav-ink: var(--foreground);
 }
 
 .site-header-inner {
@@ -46,12 +51,12 @@
   text-decoration: none;
 }
 
-/* Marca: naranja (el mismo de la sección activa) en oscuro; en claro, un naranja profundo (contraste ≥ 3:1 sobre el fondo) */
-.site-brand {
+/* Naranja del logotipo, compartido con las superficies que usan el color de marca. */
+:root {
   --brand-accent: #ff7a3d;
 }
 
-[data-theme="light"] .site-brand {
+[data-theme="light"] {
   --brand-accent: #c2410c;
 }
 
@@ -100,7 +105,7 @@
 .site-nav a {
   padding: 7px 12px;
   border-radius: 999px;
-  color: var(--muted);
+  color: var(--site-nav-ink);
   font-size: var(--text-sm);
   font-weight: 500;
   text-decoration: none;
@@ -110,12 +115,10 @@
 
 .site-nav a:hover {
   background: var(--surface-2);
-  color: var(--foreground);
 }
 
 .site-nav a[aria-current="page"] {
   background: rgb(var(--brand-rgb) / 14%);
-  color: var(--brand);
   box-shadow: inset 0 0 0 1px rgb(var(--brand-rgb) / 40%);
 }
 
@@ -146,6 +149,16 @@
   color: var(--accent-ink);
 }
 
+.site-profile-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-block: 4px;
+  padding-inline-start: 5px;
+}
+
+.site-profile-link svg { border-radius: 50%; }
+
 .theme-toggle {
   display: grid;
   place-items: center;
@@ -155,14 +168,13 @@
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: var(--surface);
-  color: var(--muted);
+  color: var(--site-nav-ink);
   cursor: pointer;
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 
 .theme-toggle:hover {
   border-color: var(--accent);
-  color: var(--foreground);
 }
 
 /* En oscuro se ofrece el sol; en claro, la luna. */
@@ -205,4 +217,6 @@
     font-size: var(--text-xs);
     padding: 6px 10px;
   }
+
+  .site-profile-link { padding: 4px 8px 4px 4px; }
 }

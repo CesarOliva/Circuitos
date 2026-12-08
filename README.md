@@ -125,11 +125,16 @@ Abre `http://localhost:3000`.
 
 Configura la conexión con tu base `circuitos` en `.env` o `.env.local` usando `.env.example` como referencia. Completa `DB_USER` y `DB_PASSWORD`.
 
+Para habilitar los avatares en una base existente, ejecuta una vez [la migración de perfil](docs/sql/perfil.sql) en el esquema de la aplicación con una cuenta que tenga permiso `ALTER`.
+
+Para habilitar el campo Apellido, ejecuta una vez [la migración de apellido](docs/sql/perfil-apellido.sql) en el mismo esquema.
+
 La cuenta de MySQL necesita estos permisos sobre las tablas del esquema:
 
 | Tablas | Permisos |
 | --- | --- |
-| `usuarios`, `sesiones` | `SELECT`, `INSERT`, `DELETE` |
+| `usuarios` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` |
+| `sesiones` | `SELECT`, `INSERT`, `DELETE` |
 | `proyectos_guardados`, `cursos_completados` | `SELECT`, `INSERT`, `UPDATE` |
 | `lecciones_completadas` | `SELECT`, `INSERT` |
 

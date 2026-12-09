@@ -15,13 +15,13 @@
 - No Render/FastAPI in this phase.
 - `DATABASE_URL` and `SESSION_SECRET` remain server-only and must not use the `NEXT_PUBLIC_` prefix.
 - Use Railway's public TCP endpoint from Vercel; never deploy the local SSH tunnel URL.
-- Keep TLS certificate and server identity validation enabled; do not bypass validation to force a connection.
+- Keep TLS enabled and validate the certificate chain against the pinned MySQL CA in `MYSQL_SSL_CA`; on Vercel, skip only hostname comparison because the generated MySQL certificate CN does not match the TCP Proxy host.
 - Keep the existing MySQL schema/data and add only backward-compatible profile columns if needed.
 
 ## Review Focus
 
 - **Loopback URL deployed by mistake:** deployment instructions must require Railway's public TCP URL, not `127.0.0.1`.
-- **TLS certificate or identity mismatch:** the connection must fail closed and provide a sanitized server-side diagnostic.
+- **TLS certificate mismatch:** the connection must fail closed unless the presented certificate chains to the pinned `MYSQL_SSL_CA`; only the Vercel proxy hostname comparison is skipped.
 - **Missing or malformed `DATABASE_URL`:** the user-facing action must fail without logging or returning credentials.
 - **Existing rows during profile migration:** new columns must preserve accounts and use safe defaults/nullability.
 - **Vercel serverless connection reuse:** pool configuration must keep connections bounded and reusable per function instance.
@@ -38,7 +38,7 @@
 - Preserve `accountDb()` and `inAccountTransaction()`; all callers remain server-only.
 
 - [x] Confirm URL parsing handles Railway's public TCP host and non-default port, while rejecting malformed/loopback deployment configuration where applicable; Vercel now also rejects loopback and `*.railway.internal` hosts.
-- [ ] Keep TLS verification enabled and configure only a CA/certificate that Railway provides and that can be validated; do not add an insecure fallback. A public TCP host/certificate has not been provided, so remote TLS remains unverified.
+- [x] Keep TLS chain validation enabled with the Railway MySQL CA. With user approval, Vercel skips hostname comparison because MySQL's generated CN does not match the TCP Proxy hostname.
 - [x] Keep the pool bounded for Vercel function instances and ensure it is initialized once per warm instance; the pool limit is now one connection per instance.
 - [x] Run TypeScript validation and inspect diagnostics to ensure no database credentials are logged or included in client bundles. `npx.cmd tsc --noEmit` passed; source scan found no public database env variable.
 - [ ] Production build: `npm.cmd run build` could not fetch Google Fonts in this restricted environment; rerun in Vercel or an environment with access to `fonts.googleapis.com`.
@@ -75,6 +75,6 @@
 - Ruling: reuse `docs/sql/perfil.sql` and `docs/sql/perfil-apellido.sql` instead of creating another migration — both required columns are already covered and README already points to them — cost if wrong: a future schema change might need its own migration.
 - Ruling: set `connectionLimit` to `1` per warm Vercel function instance to reduce aggregate MySQL connections as serverless instances scale — concurrent requests in one instance may queue — cost if wrong: database actions may incur extra latency under concurrent traffic.
 - Ruling: keep strict TLS verification and do not claim a working Vercel connection until Railway's public TCP endpoint and certificate can be validated — weakening verification would violate the approved design and risks exposing the database password — cost if wrong: deployment is delayed even if Railway's certificate is acceptable.
+- User-approved TLS adjustment: pin this Railway MySQL CA and skip only hostname comparison on Vercel while retaining `rejectUnauthorized: true`; use only the CA from this Railway MySQL service. Cost if wrong: trusting another service's CA could authenticate the wrong database.
 - Do not create or run automated tests unless the user explicitly asks. A production build and a user-flow smoke check are deployment verification, not new test infrastructure.
 - Deploying from Vercel will require a linked Vercel project and the private Railway URL to be entered in that project's environment settings. Never request or print the password in chat or logs.
-- Stop before weakening TLS if Railway's public MySQL endpoint does not offer a certificate that can be validated; report the exact blocker and the safe options.

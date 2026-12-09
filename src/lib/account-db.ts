@@ -31,12 +31,16 @@ export function accountDb() {
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(host);
   const isRailwayPrivateHost = host.endsWith(".railway.internal");
+  const isVercel = process.env.VERCEL === "1";
   const tlsCa = process.env.MYSQL_SSL_CA?.replace(/\\n/g, "\n").trim();
   if (tlsCa && !/-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/.test(tlsCa)) {
     throw new DatabaseConfigurationError("MYSQL_SSL_CA debe contener un certificado CA en formato PEM.");
   }
-  if (process.env.VERCEL === "1" && (isLoopback || isRailwayPrivateHost)) {
+  if (isVercel && (isLoopback || isRailwayPrivateHost)) {
     throw new DatabaseConfigurationError("En Vercel, DATABASE_URL debe usar el host y puerto públicos TCP de Railway.");
+  }
+  if (isVercel && !tlsCa) {
+    throw new DatabaseConfigurationError("En Vercel, configura MYSQL_SSL_CA con la CA pública de este servicio MySQL.");
   }
 
   pool ??= createPool({
@@ -50,7 +54,14 @@ export function accountDb() {
     ...(isLoopback
       // El túnel SSH de Railway cifra la conexión hasta la base.
       ? { allowPublicKeyRetrieval: true }
-      : { ssl: { rejectUnauthorized: true, verifyIdentity: true, ...(tlsCa ? { ca: tlsCa } : {}) } }),
+      : {
+          ssl: {
+            rejectUnauthorized: true,
+            // Railway's TCP proxy passes through MySQL's generated certificate, so its CN is not the proxy hostname.
+            verifyIdentity: !isVercel,
+            ...(tlsCa ? { ca: tlsCa } : {}),
+          },
+        }),
   });
   return pool;
 }

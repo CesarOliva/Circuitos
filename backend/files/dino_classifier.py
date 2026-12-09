@@ -14,15 +14,15 @@ Reglas por detección:
     sin esa clase), se respeta el de SAM.
   - Si la probabilidad del clasificador es >= MIN_PROB, se usa su tipo.
   - Si es menor, se conserva el tipo de SAM.
-  - Si el clasificador elige una clase de `drop` ('background' o 'wire' por defecto) con
-    p >= DROP_PROB, la detección se descarta; con menos confianza, se conserva el tipo de SAM.
+  - Si el clasificador elige una clase de `drop` ('background' por defecto) con
+    p >= DROP_PROB, la detección se descarta, excepto si SAM la detectó como cable.
 """
 import numpy as np
 from pathlib import Path
 
 MIN_PROB = 0.55
 DROP_PROB = 0.65
-DROP_CLASSES = ("background", "wire")   # si el clasificador elige una de estas, se descarta
+DROP_CLASSES = ("background",)
 
 
 class DinoClassifier:
@@ -80,7 +80,7 @@ class DinoClassifier:
             if sam is None:
                 raise RuntimeError("La detección no trae 'sam_type': usa mosaic.py versión 7 o superior")
             d["sam_type"], d["type_prob"] = sam, round(prob, 3)
-            if pred in self.drop and prob >= self.drop_prob:
+            if pred in self.drop and prob >= self.drop_prob and sam != "wire":
                 continue
             if sam not in self.classes or prob < self.min_prob or pred in self.drop:
                 d["type"] = sam

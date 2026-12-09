@@ -37,6 +37,7 @@ export interface Placed {
   x: number;
   y: number;
   rotation: 0 | 1 | 2 | 3;
+  vertical?: boolean;
   glow: boolean;
   burnt?: boolean;
 }
@@ -84,9 +85,10 @@ const toTable = (x: number, y: number) => new THREE.Vector3((x - CANVAS_W / 2) *
 function nearestHoleAlignment(part: Placed, boards: Placed[]) {
   const pins = PLAYGROUND_PIN_POSITIONS[part.spec.type];
   if (!pins || !boards.length) return undefined;
+  const rotation = effectiveRotation(part);
   let nearest: { x: number; y: number; dx: number; dy: number; distance: number } | null = null;
   for (const [dx, dy] of pins) {
-    const [rotatedX, rotatedY] = rotateCanvasOffset(dx, dy, part.rotation);
+    const [rotatedX, rotatedY] = rotateCanvasOffset(dx, dy, rotation);
     for (const board of boards) for (const hole of getBreadboardLayout(board.breadboard).holes) {
       const [holeXOffset, holeYOffset] = rotateCanvasOffset(hole.x, hole.y, board.rotation);
       const x = board.x + holeXOffset;
@@ -109,6 +111,10 @@ function rotateCanvasOffset(x: number, y: number, rotation: number): [number, nu
     case 3: return [y, -x];
     default: return [x, y];
   }
+}
+
+function effectiveRotation(part: Pick<Placed, "rotation" | "vertical">) {
+  return (part.rotation + (part.vertical ? 1 : 0)) % 4;
 }
 
 function roundedRect(w: number, d: number, r: number) {
@@ -230,7 +236,7 @@ class Table {
         slot = undefined;
       }
       slot ??= this.place(part, mount, key, pinTargets);
-      slot.group.rotation.y = -part.rotation * Math.PI / 2;
+      slot.group.rotation.y = -effectiveRotation(part) * Math.PI / 2;
       slot.group.position.copy(toTable(part.x + (alignment?.offset[0] ?? 0), part.y + (alignment?.offset[1] ?? 0))).setY(slot.lift);
       slot.mark.visible = selectedIds.includes(id);
       for (const material of slot.epoxy) {

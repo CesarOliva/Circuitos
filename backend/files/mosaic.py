@@ -19,6 +19,8 @@ PROMPT_GROUPS = {
         "jumper wire",
         "solid core jumper wire with bent ends",   # el que mejor funcionó en las pruebas
         "colored insulated wire",
+        "white insulated jumper wire",
+        "white jumper wire on a breadboard",
     ],
     "ic": [
         "integrated circuit chip",
@@ -49,15 +51,13 @@ PROMPT_GROUPS = {
         "seven segment display",
     ],
 }
-# Tipos que SAM busca. Los cables se buscan para que SAM los "reclame" (así no se cuelan como
-# capacitores/resistencias), pero NO se muestran: HIDE_TYPES los quita del resultado final.
-# Para mostrarlos, usa HIDE_TYPES = ().
+# Tipos que SAM busca y muestra.
 ENABLED = ("resistor", "led", "capacitor", "wire", "ic")
 # Extras probados con SAM 3 y descartados por ahora (muchos falsos positivos: buzzers
 # inexistentes, ICs como transistores...). Para volver a probarlos, suma esta tupla a ENABLED
 # (cada tipo extra añade pasadas y tarda más):
 EXTRA = ("potentiometer", "button", "transistor", "diode", "buzzer", "display")
-HIDE_TYPES = ("wire",)
+HIDE_TYPES = ()
 WIRE_ABSORB = 0.7      # una detección cuya máscara esté >=70% dentro de un cable ES parte del cable
                        # (se descarta). None = desactivado
 PROMPTS = [p for t in ENABLED for p in PROMPT_GROUPS[t]]
@@ -74,7 +74,7 @@ MAX_BOX_FRAC = 0.35    # descarta cajas que ocupen más de este % de la foto
 NMS_IOU = 0.5          # une duplicados del mismo tipo
 CONTAIN = 0.8          # dos cajas del mismo tipo con >=80% de la menor dentro de la otra = duplicado
 CONTAIN_MIN_RATIO = 0.08   # ...siempre que la menor tenga al menos 8% del área de la mayor
-MOSAIC_VERSION = 7         # para comprobar en el notebook que se cargó el archivo nuevo
+MOSAIC_VERSION = 8         # para comprobar en el notebook que se cargó el archivo nuevo
 CROSS_IOU = 0.6        # solapes entre tipos distintos: gana el de mayor score (con peso)
 EDGE_MARGIN = 3        # px: objetos pegados al borde de un mosaico se descartan
 # ===========================================================

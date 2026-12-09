@@ -30,6 +30,11 @@ export function accountDb() {
 
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(host);
+  const isRailwayPrivateHost = host.endsWith(".railway.internal");
+  if (process.env.VERCEL === "1" && (isLoopback || isRailwayPrivateHost)) {
+    throw new DatabaseConfigurationError("En Vercel, DATABASE_URL debe usar el host y puerto públicos TCP de Railway.");
+  }
+
   pool ??= createPool({
     host,
     port: Number(url.port || 3306),
@@ -37,7 +42,7 @@ export function accountDb() {
     password,
     database,
     charset: "utf8mb4",
-    connectionLimit: 5,
+    connectionLimit: 1,
     ...(isLoopback
       // El túnel SSH de Railway cifra la conexión hasta la base.
       ? { allowPublicKeyRetrieval: true }

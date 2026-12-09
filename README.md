@@ -143,9 +143,19 @@ En `.env.local`, define `DATABASE_URL` con el usuario, contraseña y nombre de b
 DATABASE_URL=mysql://USUARIO:CONTRASENA@127.0.0.1:3307/BASE
 ```
 
-Si la contraseña contiene caracteres especiales, codifícala para usarla en una URL. Mantén `DATABASE_URL` privada y sin prefijo `NEXT_PUBLIC_`. Este túnel es solo para desarrollo local; Vercel no puede usar `127.0.0.1`. Antes del despliegue habrá que configurar el acceso remoto con TLS confiable o mover las consultas a un backend conectado a Railway.
+Si la contraseña contiene caracteres especiales, codifícala para usarla en una URL. Mantén `DATABASE_URL` privada y sin prefijo `NEXT_PUBLIC_`. Este túnel es solo para desarrollo local; Vercel no puede usar `127.0.0.1` ni el host privado `*.railway.internal`.
 
-En Railway, ejecuta una vez [la migración de perfil](docs/sql/perfil.sql) y [la migración de apellido](docs/sql/perfil-apellido.sql) con una cuenta que tenga permiso `ALTER`; las páginas de perfil necesitan esas dos columnas.
+### Desplegar Next.js en Vercel con MySQL en Railway
+
+La interfaz usa la base mediante las acciones de servidor de Next.js: el navegador envía solicitudes HTTPS a Vercel y el servidor de Next.js consulta MySQL. No pongas la URL ni la contraseña de MySQL en código cliente ni en variables `NEXT_PUBLIC_*`.
+
+1. En el servicio MySQL de Railway, abre **Settings → Networking → TCP Proxy** y crea un proxy para el puerto interno `3306`. Copia el host y el puerto públicos que genere Railway.
+2. En Vercel, importa el repositorio `CesarOliva/Xirkuitree`. Usa la raíz del repositorio y el comando de build `npm run build`.
+3. En **Project Settings → Environment Variables**, agrega `DATABASE_URL` y `SESSION_SECRET` para Preview y Production. Construye `DATABASE_URL` con el usuario, la contraseña y la base de Railway, y el host/puerto del TCP Proxy; no uses el host `.railway.internal` ni `127.0.0.1`. Genera `SESSION_SECRET` con `node -p "require('node:crypto').randomBytes(32).toString('hex')"` y guárdalo como valor privado.
+4. En Railway, ejecuta una vez [la migración del avatar](docs/sql/perfil.sql) y [la migración del apellido](docs/sql/perfil-apellido.sql) con una cuenta que tenga permiso `ALTER`; las páginas de perfil necesitan esas dos columnas.
+5. Guarda las variables y crea un nuevo deployment en Vercel. Después comprueba crear una cuenta, cerrar e iniciar sesión, guardar un proyecto y marcar una lección completada.
+
+El código exige TLS con verificación del certificado y de la identidad del servidor. Si Vercel informa un error de certificado al conectar al TCP Proxy, no desactives esa validación; hace falta resolver la confianza del certificado antes de usar la base desde el deployment. Usa una contraseña de Railway regenerada si la anterior se compartió fuera del panel.
 
 La cuenta de MySQL necesita estos permisos sobre las tablas del esquema:
 

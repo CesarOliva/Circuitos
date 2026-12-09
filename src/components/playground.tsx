@@ -1005,8 +1005,8 @@ export default function Playground({ courses, project, signedIn }: {
   }
 
   async function importPhoto(file: File) {
-    if (file.size > 8 * 1024 * 1024) {
-      setMessage("La foto debe pesar 8 MB o menos.");
+    if (file.size > 4 * 1024 * 1024) {
+      setMessage("La foto debe pesar 4 MB o menos.");
       return;
     }
     setImporting(true);

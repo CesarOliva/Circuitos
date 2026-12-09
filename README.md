@@ -189,6 +189,15 @@ npm run setup:protoboard
 
 El comando crea `protoboard_mapper/.venv`, instala sus dependencias y prepara Grounding DINO. La primera ejecución necesita conexión a Internet para descargar sus pesos.
 
+### Importar fotos en produccion
+
+En produccion, la foto se envia desde el navegador a Vercel, y Vercel la reenvia a la API de Render. Configura estas variables de entorno en ambos servicios:
+
+- Render: `API_KEY` debe coincidir con el secreto `API_KEY` configurado en Modal; `MODAL_API_URL` apunta a la API de Modal.
+- Vercel: `DETECTOR_URL` es la URL base HTTPS del servicio de Render y `DETECTOR_KEY` debe ser igual a `API_KEY` en Render.
+
+Las claves se usan solo entre servidores y no deben llevar el prefijo `NEXT_PUBLIC_`. El limite de la foto es 4 MB. Despues de configurar las variables, vuelve a desplegar Render y Vercel.
+
 ## Comandos
 
 | Comando | Descripción |

@@ -27,7 +27,10 @@ function authFailure(error: unknown, message: string) {
   const code = error instanceof Error && "code" in error && typeof error.code === "string"
     ? error.code
     : undefined;
-  console.error(message, code ?? (error instanceof Error ? error.name : "Error"));
+  const tlsDiagnostic = code === "HANDSHAKE_SSL_ERROR" && error instanceof Error
+    ? error.message.replace(/[\r\n]/g, " ").slice(0, 160)
+    : undefined;
+  console.error(message, code ?? (error instanceof Error ? error.name : "Error"), tlsDiagnostic ?? "");
 
   if (process.env.NODE_ENV === "development") {
     if (error instanceof DatabaseConfigurationError) return error.message;

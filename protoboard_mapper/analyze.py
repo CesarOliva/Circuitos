@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import base64
 from collections import deque
+import io
 import json
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -732,13 +735,20 @@ def detail_detections(
     return found
 
 
-def merge_detail_detections(original: list[Detection], details: list[Detection]) -> list[Detection]:
+def merge_detail_detections(
+    original: list[Detection], details: list[Detection], prefer_details: bool = False,
+) -> list[Detection]:
     wires = [item for item in original + details if item.label == "wire"]
     original = exclude_wires([item for item in original if item.label != "wire"], wires)
     details = exclude_wires([item for item in details if item.label != "wire"], wires)
     resistors = [item for item in original + details if item.label == "resistor"]
-    merged = [item for item in original if item.label != "resistor" or not is_resistor_group(item, resistors)]
-    for candidate in sorted(details, key=lambda item: item.score, reverse=True):
+    candidates = sorted(details, key=lambda item: item.score, reverse=True)
+    if prefer_details:
+        merged = []
+        candidates += sorted(original, key=lambda item: item.score, reverse=True)
+    else:
+        merged = [item for item in original if item.label != "resistor" or not is_resistor_group(item, resistors)]
+    for candidate in candidates:
         if candidate.label == "resistor" and is_resistor_group(candidate, resistors):
             continue
         cx, cy = box_keypoints(candidate.box)["centro"]
@@ -1512,14 +1522,82 @@ def detect_wires(
     return wires
 
 
-def analyze_board_geometry(image_rgb: np.ndarray, corners: np.ndarray, aspect_ratio: float):
-    rectified, transform = rectify_board(image_rgb, corners, aspect_ratio)
+def measure_board(rectified: Image.Image):
     hsv = cv2.cvtColor(np.asarray(rectified), cv2.COLOR_RGB2HSV)
     grid = wide_terminal_grid(np.ascontiguousarray(hsv[:, :, 2]))
     holes = calibrated_holes(hsv, grid)
     headers = detect_pin_headers(rectified)
     wires = detect_wires(rectified, headers, grid, holes)
+    return grid, holes, headers, wires
+
+
+def terminal_corners(holes: dict[str, np.ndarray], columns: int) -> np.ndarray | None:
+    names = ("a1", f"a{columns}", f"j{columns}", "j1")
+    if all(name in holes for name in names):
+        return np.float32([holes[name] for name in names])
+    return None
+
+
+def grid_alignment(observed: np.ndarray | None, width: int, height: int) -> np.ndarray | None:
+    if observed is None:
+        return None
+    left, right = observed[[0, 3], 0].mean(), observed[[1, 2], 0].mean()
+    top, bottom = observed[:2, 1].mean(), observed[2:, 1].mean()
+    if right - left < width * 0.75 or bottom - top < height * 0.4:
+        return None
+    aligned = np.float32([[left, top], [right, top], [right, bottom], [left, bottom]])
+    shift = np.abs(aligned - observed)
+    # Only correct residual skew. An incomplete grid can put the end columns in the wrong place.
+    if shift.max() <= 1 or (shift > [width * 0.03, height * 0.05]).any():
+        return None
+    return cv2.getPerspectiveTransform(observed, aligned)
+
+
+def analyze_board_geometry(image_rgb: np.ndarray, corners: np.ndarray, aspect_ratio: float):
+    rectified, transform = rectify_board(image_rgb, corners, aspect_ratio)
+    grid, holes, headers, wires = measure_board(rectified)
+    columns = len(grid[0]) if grid is not None else 30
+    correction = grid_alignment(terminal_corners(holes, columns), *rectified.size)
+    if correction is not None:
+        corrected_transform = correction @ transform
+        corrected = Image.fromarray(cv2.warpPerspective(image_rgb, corrected_transform, rectified.size))
+        new_grid, new_holes, new_headers, new_wires = measure_board(corrected)
+        previous_wiring = wiring_evidence(wires)
+        new_wiring = wiring_evidence(new_wires)
+        same_layout = new_grid is None if grid is None else new_grid is not None and len(new_grid[0]) == columns
+        if (
+            same_layout
+            and holes.keys() <= new_holes.keys()
+            and len(new_headers) >= len(headers)
+            and all(new >= previous for new, previous in zip(new_wiring, previous_wiring))
+        ):
+            return corrected, corrected_transform, new_grid, new_holes, new_headers, new_wires
     return rectified, transform, grid, holes, headers, wires
+
+
+def sam_board_input(rectified: Image.Image, transform: np.ndarray, observed: np.ndarray | None) -> dict[str, Any]:
+    width, height = rectified.size
+    margin = round(width * 0.05)
+    pad = np.array([[1, 0, margin], [0, 1, margin], [0, 0, 1]], dtype=np.float64)
+    frame = pad
+    # Anchor the detector's tiles to the terminal grid when it agrees with the board outline.
+    target = np.float32([[0.055, 0.25], [0.935, 0.25], [0.935, 0.75], [0.055, 0.75]]) * np.float32([width, height])
+    if observed is not None and np.all(np.abs(observed - target) <= [width * 0.045, height * 0.06]):
+        aligned = cv2.getPerspectiveTransform(observed, target + margin)
+        outline = np.float32([[[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]]])
+        edges = cv2.perspectiveTransform(outline, aligned)
+        if np.all(edges >= 0) and np.all(edges < [width + 2 * margin, height + 2 * margin]):
+            frame = aligned
+    normalized = cv2.warpPerspective(
+        np.asarray(rectified), frame, (width + 2 * margin, height + 2 * margin), borderValue=(128, 128, 128),
+    )
+    with io.BytesIO() as data:
+        Image.fromarray(normalized).save(data, format="PNG")
+        png = base64.b64encode(data.getvalue()).decode("ascii")
+    return {
+        "png": png, "width": normalized.shape[1], "height": normalized.shape[0],
+        "toPhoto": np.linalg.inv(frame @ transform).tolist(),
+    }
 
 
 def save_outputs(
@@ -1622,6 +1700,7 @@ def process_image(
     board_width: float,
     board_height: float,
     output_dir: Path | None,
+    include_sam_input: bool = False,
 ) -> dict[str, Any] | None:
     try:
         with Image.open(image_path) as source:
@@ -1756,10 +1835,10 @@ def process_image(
     rectified_board = Detection(BOARD_LABEL, board_detection.score, (0, 0, width, height))
     details = detail_detections(rectified, rectified_board, processor, model, device, threshold)
     projected = [transform_detection(item, transform) for item in components]
-    components = merge_detail_detections(
-        [item for item in projected if not is_rail_sized_resistor(item, width, height)],
-        [item for item in details if not is_rail_sized_resistor(item, width, height)],
-    )
+    projected = [item for item in projected if not is_rail_sized_resistor(item, width, height)]
+    details = [item for item in details if not is_rail_sized_resistor(item, width, height)]
+    # Prefer detections made in the same board frame across differently cropped imports.
+    components = merge_detail_detections(projected, details, prefer_details=include_sam_input)
     dip_packages = []
     if grid:
         dip_packages = detect_dip_packages(rectified, float(np.median(np.diff(grid[0]))))
@@ -1778,6 +1857,13 @@ def process_image(
     ] + headers + dip_packages
     if output_dir is None:
         inverse = np.linalg.inv(transform)
+        sam_input = {}
+        if include_sam_input:
+            columns = len(grid[0]) if grid is not None else 30
+            try:
+                sam_input["samInput"] = sam_board_input(rectified, transform, terminal_corners(holes, columns))
+            except (cv2.error, np.linalg.LinAlgError, OSError):
+                logging.getLogger(__name__).warning("No se pudo preparar la foto rectificada para SAM 3.", exc_info=True)
         rail_bridges = []
         if grid:
             # The detected board bounds can cut off the outer rail markings.
@@ -1789,6 +1875,10 @@ def process_image(
             rail_bridges = wide_rail_bridges(rail_image, grid[0], padding)
         return {
             **calibration,
+            **sam_input,
+            "boardNearImageEdge": bool(
+                np.any(board_corners <= 2) or np.any(board_corners >= np.array(image.size) - 3)
+            ),
             **({
                 "columns": (grid[0] / width - 0.5).tolist(),
                 "railSplitAfter": len(grid[0]) // 2,
@@ -1824,10 +1914,31 @@ def process_image(
     return None
 
 
+def analyze_uploaded_photo(
+    image_path: Path,
+    processor: Any,
+    model: Any,
+    device: torch.device,
+    threshold: float = 0.22,
+    board_width: float = 400.0,
+    board_height: float = 230.0,
+    *,
+    include_sam_input: bool = False,
+) -> dict[str, Any]:
+    try:
+        return process_image(
+            image_path, processor, model, device, threshold, board_width, board_height, None,
+            include_sam_input=include_sam_input,
+        )
+    except UnidentifiedImageError:
+        return {"error": "No se pudo leer la imagen. Usa JPG, PNG, BMP o WebP de hasta 25 megapíxeles."}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Detecta componentes y mapea sus puntos al plano del protoboard.")
     parser.add_argument("--input-dir", type=Path, default=INPUT_DIR, help="Carpeta con imágenes de entrada.")
     parser.add_argument("--import-image", type=Path, help="Analiza una foto y devuelve JSON para el editor.")
+    parser.add_argument("--sam-input", action="store_true", help="Incluye la imagen rectificada para SAM 3.")
     parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR, help="Carpeta para JSON e imágenes anotadas.")
     parser.add_argument("--threshold", type=float, default=0.22, help="Umbral de confianza del detector.")
     parser.add_argument("--board-width", type=float, default=400.0, help="Ancho del tablero en unidades de modelo.")
@@ -1840,15 +1951,12 @@ def main() -> int:
 
     if args.import_image:
         processor, model, device = load_detector()
-        try:
-            payload = process_image(
-                args.import_image, processor, model, device,
-                args.threshold, args.board_width, args.board_height, None,
-            )
-        except UnidentifiedImageError:
-            print(json.dumps({"error": "No se pudo leer la imagen. Usa JPG, PNG, BMP o WebP de hasta 25 megapíxeles."}))
-        else:
-            print(json.dumps(payload, allow_nan=False))
+        payload = analyze_uploaded_photo(
+            args.import_image, processor, model, device,
+            args.threshold, args.board_width, args.board_height,
+            include_sam_input=args.sam_input,
+        )
+        print(json.dumps(payload, allow_nan=False))
         return 0
 
     images = sorted(

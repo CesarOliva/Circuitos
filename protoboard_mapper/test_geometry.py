@@ -1,4 +1,6 @@
 import unittest
+from base64 import b64decode
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -31,6 +33,7 @@ from analyze import (
     project_points,
     rectify_board,
     remove_duplicate_boxes,
+    sam_board_input,
     transform_detection,
     wide_rail_bridges,
     wide_terminal_grid,
@@ -40,6 +43,64 @@ from analyze import (
 
 
 class CoordinateMappingTests(unittest.TestCase):
+    def test_sam_frame_and_wire_connections_match_across_crops(self):
+        scene = np.full((440, 800, 3), (104, 115, 54), dtype=np.uint8)
+        board = scene[65:275, 90:720]
+        board[:] = (226, 224, 206)
+        for y in (10, 193):
+            cv2.line(board, (16, y), (614, y), (190, 88, 82), 2)
+        for y in (45, 55, 65, 75, 85, 120, 130, 140, 150, 160):
+            for x in range(22, 615, 10):
+                cv2.rectangle(board, (x - 2, y - 2), (x + 2, y + 2), (50, 50, 45), -1)
+        cv2.line(board, (142, 55), (262, 85), (25, 155, 85), 5)
+
+        with TemporaryDirectory() as directory, patch("analyze.detect_objects", return_value=[]):
+            path = Path(directory) / "board.png"
+            results = []
+            for image in (scene, scene[49:289, 72:738]):
+                Image.fromarray(image).save(path)
+                results.append(process_image(path, None, None, None, 0.22, 400, 230, None, include_sam_input=True))
+            with patch("analyze.sam_board_input", side_effect=cv2.error("warpPerspective failed")), self.assertLogs("analyze"):
+                without_sam_input = process_image(path, None, None, None, 0.22, 400, 230, None, include_sam_input=True)
+        full, cropped = results
+        self.assertEqual(without_sam_input, {key: value for key, value in cropped.items() if key != "samInput"})
+        self.assertTrue(full["breadboard"] and cropped["breadboard"])
+        frames = []
+        connections = []
+        anchors = np.float32([[[84, 155], [440, 270], [788, 385]]])
+        photo_points = []
+        for result in results:
+            with Image.open(BytesIO(b64decode(result["samInput"]["png"]))) as frame:
+                self.assertEqual(frame.size, (880, 540))
+                frames.append(np.array(frame, dtype=np.int16))
+            connections.append({frozenset((wire["fromHole"], wire["toHole"])) for wire in result["wires"]})
+            photo_points.append(cv2.perspectiveTransform(anchors, np.array(result["samInput"]["toPhoto"])))
+        self.assertLess(np.mean(np.abs(frames[0] - frames[1])), 8)
+        np.testing.assert_allclose(full["columns"], cropped["columns"], atol=0.003)
+        self.assertEqual(connections, [{frozenset(("b13", "e25"))}] * 2)
+        np.testing.assert_allclose(photo_points[0] - photo_points[1], np.broadcast_to([72, 49], anchors.shape), atol=1.5)
+
+    def test_sam_frame_aligns_a_supported_shifted_grid_and_keeps_photo_coordinates(self):
+        image = Image.new("RGB", (800, 460), (225, 225, 225))
+        observed = np.float32([[52, 121], [756, 121], [756, 351], [52, 351]])
+        result = sam_board_input(image, np.eye(3), observed)
+        with Image.open(BytesIO(b64decode(result["png"]))) as normalized:
+            self.assertEqual(normalized.size, (880, 540))
+            self.assertEqual(normalized.getpixel((0, 0)), (128, 128, 128))
+        target = np.float32([[[84, 155], [788, 155], [788, 385], [84, 385]]])
+        np.testing.assert_allclose(cv2.perspectiveTransform(target, np.array(result["toPhoto"]))[0], observed, atol=0.001)
+
+    def test_sam_frame_adds_padding_when_grid_does_not_align(self):
+        image = Image.new("RGB", (800, 460), (225, 225, 225))
+        observed = np.float32([[140, 115], [680, 115], [680, 345], [140, 345]])
+        result = sam_board_input(image, np.eye(3), observed)
+
+        with Image.open(BytesIO(b64decode(result["png"]))) as normalized:
+            self.assertEqual(normalized.size, (880, 540))
+            self.assertEqual(normalized.getpixel((0, 0)), (128, 128, 128))
+            self.assertEqual(normalized.getpixel((40, 40)), (225, 225, 225))
+        np.testing.assert_allclose(result["toPhoto"], [[1, 0, -40], [0, 1, -40], [0, 0, 1]])
+
     def test_alternate_calibration_preserves_supported_wire_connections(self):
         evidence = wiring_evidence([
             {"fromHole": "a1", "toHole": "b2"},

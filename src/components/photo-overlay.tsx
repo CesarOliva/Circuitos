@@ -27,7 +27,8 @@ export function PhotoOverlay({ url, sam, analysis }: { url: string; sam: SamResu
         const confidence = item.type_confidence ?? item.confidence;
         const lowConfidence = confidence < MIN_CONFIDENCE;
         const label = wire ? "Posible cable · por revisar" : lowConfidence ? `Por revisar · ${item.type}` : `${item.type} ${Math.round(confidence * 100)} %`;
-        const points = item.mask_polygon?.map(([px, py]) => `${px},${py}`).join(" ");
+        const outline = item.mask_polygon?.length ? item.mask_polygon : item.boxPolygon;
+        const points = outline?.map(([px, py]) => `${px},${py}`).join(" ");
         return <g key={item.id} opacity={lowConfidence ? 0.55 : 1} strokeDasharray={lowConfidence ? `${font / 3} ${font / 4}` : undefined}>
           {points ? <polygon points={points} fill={color} fillOpacity={0.28} stroke={color} strokeWidth={font / 6} />
             : <rect x={x} y={y} width={w} height={h} fill="none" stroke={color} strokeWidth={font / 6} />}

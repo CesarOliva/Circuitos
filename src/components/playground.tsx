@@ -38,7 +38,7 @@ import "./photo-import.css";
 import { PhotoOverlay } from "./photo-overlay";
 import { ProjectSave } from "./project-save";
 import type { CanvasPoint, CircuitLayout, Kind, OpenedProject, Part, PhotoRoute, SketchBoard, TerminalRef, Wire } from "./playground-circuit";
-import { analyzeWithSam, complementaryDetections, describeDetection, kindFromDinoLabel, photoBreadboardColumns, photoColumn, photoHoleColumn, projectSamComponents, type DetectedPart, type PhotoAnalysis, type SamResult } from "./photo-import";
+import { analyzeWithSam, complementaryDetections, describeDetection, kindFromDinoLabel, photoBreadboardColumns, photoColumn, photoHoleColumn, projectSamComponents, samResultOnPhoto, type DetectedPart, type PhotoAnalysis, type SamBoardInput, type SamResult } from "./photo-import";
 
 // three.js only loads once someone opens the 3D view.
 const Circuit3D = dynamic(() => import("./simulador3d/circuit"), {
@@ -1012,28 +1012,27 @@ export default function Playground({ courses, project, signedIn }: {
     setImporting(true);
     setMessage("Analizando la foto del protoboard…");
     try {
-      // El analizador local encuentra el protoboard y los cables; SAM 3 (Modal) identifica los componentes.
-      // Se lanzan a la vez para no sumar sus tiempos.
       const form = new FormData();
       form.set("photo", file);
-      const mapperRequest = fetch("/api/protoboard", { method: "POST", body: form }).then(async response => {
-        const body: PhotoAnalysis<PhotoWire> = await response.json();
-        if (!response.ok) throw new Error(body.error ?? "No se pudo analizar la foto.");
-        return body;
-      });
-      let calibrated = false;
-      const samRequest = analyzeWithSam(file, seconds => {
-        if (calibrated) setMessage(`Protoboard analizado. Identificando componentes con SAM 3… ${seconds} s (la primera foto puede tardar más)`);
-      })
-        .catch(() => null);
-      const analysis = await mapperRequest;
-      calibrated = analysis.breadboard;
+      const response = await fetch("/api/protoboard", { method: "POST", body: form });
+      const { samInput, ...analysis }: PhotoAnalysis<PhotoWire> & { samInput?: SamBoardInput } = await response.json();
+      if (!response.ok) throw new Error(analysis.error ?? "No se pudo analizar la foto.");
       if (!analysis.breadboard && !analysis.components.some(item => item.external && kindFromDinoLabel(item.label))) {
         setMessage(analysis.error ?? "No se detectó un protoboard. Prueba con una foto donde se vea completo.");
         return;
       }
-      if (analysis.breadboard) setMessage("Protoboard encontrado. Identificando componentes con SAM 3…");
-      const sam = analysis.breadboard ? await samRequest : null;
+      let sam: SamResult | null = null;
+      if (analysis.breadboard) {
+        setMessage("Protoboard encontrado. Identificando componentes con SAM 3…");
+        const input = analysis.image ? samInput : undefined;
+        const samFile = input
+          ? new File([Uint8Array.from(atob(input.png), char => char.charCodeAt(0))], "protoboard.png", { type: "image/png" })
+          : file;
+        sam = await analyzeWithSam(samFile, seconds => {
+          setMessage(`Protoboard analizado. Identificando componentes con SAM 3… ${seconds} s (la primera foto puede tardar más)`);
+        }).catch(() => null);
+        if (sam && input && analysis.image) sam = samResultOnPhoto(sam, input, analysis.image);
+      }
       const preview = { url: URL.createObjectURL(file), sam, analysis };
       const grid = analysis.columns;
       const detectedColumnCount = grid?.length ?? BB_COLUMNS;
@@ -1126,10 +1125,11 @@ export default function Playground({ courses, project, signedIn }: {
       const unresolved = (analysis.wires ?? []).filter(({ fromHole, toHole }) =>
         !fromHole || !toHole || !boardLayout.holeById.has(fromHole) || !boardLayout.holeById.has(toHole)).length;
       const wireNote = unresolved ? ` ${unresolved} trazos quedaron sin confirmar porque falta ubicar al menos un extremo.` : "";
+      const edgeNote = analysis.boardNearImageEdge ? " La placa llega al borde de la foto. Revisa las piezas y conexiones de esa zona." : "";
       const calibrationNote = analysis.breadboard ? "" : (analysis.error ?? "No se pudo calibrar el protoboard.") + " ";
       setMessage(calibrationNote + note + (fromSam
         ? `Borrador de foto: ${detections.length} piezas propuestas por SAM y el analizador local. ${cableCount} cables con ambos extremos ubicados.${wireNote} Revisa las piezas faltantes, los valores y el cableado antes de simular.`
-        : `Borrador de foto sin SAM 3: ${detections.length} piezas propuestas por el analizador local y ${cableCount} cables con ambos extremos ubicados.${wireNote} Revisa el plano antes de simular.`));
+        : `Borrador de foto sin SAM 3: ${detections.length} piezas propuestas por el analizador local y ${cableCount} cables con ambos extremos ubicados.${wireNote} Revisa el plano antes de simular.`) + edgeNote);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No se pudo importar la foto.");
     } finally {

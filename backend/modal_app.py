@@ -1,4 +1,4 @@
-"""Backend de circuit-vision en Modal: SAM 3 + clasificador DINOv2 (GPU) + API web (CPU).
+"""Backend de circuit-vision: SAM 3 y DINOv2 (GPU), analizador de protoboard y API (CPU).
 
 Comandos (con el .venv activo, desde la carpeta backend/):
     python -m modal run modal_app.py::main --path RUTA/FOTO.jpg           # prueba de una foto
@@ -7,6 +7,7 @@ Comandos (con el .venv activo, desde la carpeta backend/):
 """
 import csv
 import io
+import logging
 import tempfile
 from pathlib import Path
 
@@ -14,6 +15,8 @@ import modal
 
 APP_NAME = "circuit-vision"
 FILES = Path(__file__).parent / "files"
+MAPPER_DIR = Path(__file__).resolve().parent.parent / "protoboard_mapper"
+MAPPER_CONTAINER_DIR = "/opt/protoboard_mapper"
 TORCH_PIN = ("torch==2.10.0", "torchvision")      # lo que indica el README de SAM 3 (CUDA 12.8)
 TORCH_INDEX = "https://download.pytorch.org/whl/cu128"
 GPU = "L4"
@@ -47,6 +50,16 @@ gpu_image = (
 
 web_image = modal.Image.debian_slim(python_version="3.12").pip_install(
     "fastapi[standard]", "pillow"
+)
+
+mapper_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .pip_install("torch==2.12.1", "torchvision==0.27.1", index_url="https://download.pytorch.org/whl/cpu")
+    .pip_install_from_requirements(MAPPER_DIR / "requirements.txt")
+    .add_local_file(MAPPER_DIR / "analyze.py", f"{MAPPER_CONTAINER_DIR}/analyze.py", copy=True)
+    .env({"PYTHONPATH": MAPPER_CONTAINER_DIR})
+    .run_commands('python -c "from analyze import load_detector; load_detector()"')
+    .env({"HF_HUB_OFFLINE": "1"})
 )
 
 FILES_IN_CONTAINER = Path("/app")
@@ -191,6 +204,25 @@ class CropExporter:
         yield from _crop_items(self.ns, jpeg_bytes, photo_stem, prepare_crop, include_extra)
 
 
+# ---------------------------------------------------------------- CPU: analizador de protoboard
+@app.cls(image=mapper_image, cpu=4, memory=4096, timeout=90, scaledown_window=30, max_containers=1)
+class ProtoboardMapper:
+    @modal.enter()
+    def load(self):
+        from analyze import load_detector
+
+        self.detector = load_detector()
+
+    @modal.method()
+    def analyze(self, raw: bytes) -> dict:
+        from analyze import analyze_uploaded_photo
+
+        with tempfile.TemporaryDirectory() as directory:
+            photo = Path(directory) / "upload"
+            photo.write_bytes(raw)
+            return analyze_uploaded_photo(photo, *self.detector, include_sam_input=True)
+
+
 # ---------------------------------------------------------------- CPU: API web
 @app.function(image=web_image, secrets=[api_secret])
 @modal.concurrent(max_inputs=20)
@@ -199,10 +231,14 @@ def api():
     import hmac
     import os
 
-    from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+    from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
+    from fastapi.responses import JSONResponse
     from PIL import Image, ImageOps
+    from starlette.datastructures import UploadFile as MultipartUpload
+    from starlette.exceptions import HTTPException as MultipartError
 
     MAX_UPLOAD = 15 * 1024 * 1024
+    MAX_BOARD_UPLOAD = 8 * 1024 * 1024
     MAX_SIDE = 2000
     web = FastAPI()
 
@@ -214,6 +250,28 @@ def api():
     @web.get("/health")
     def health():
         return {"ok": True}
+
+    @web.post("/api/protoboard")
+    async def analyze_protoboard(request: Request, x_api_key: str = Header(None)):
+        check(x_api_key)
+        try:
+            async with request.form(max_files=1) as form:
+                photo = form.get("photo")
+                raw = await photo.read(MAX_BOARD_UPLOAD + 1) if isinstance(photo, MultipartUpload) else b""
+        except MultipartError:
+            raw = b""
+        if not raw:
+            return JSONResponse({"error": "Selecciona una foto del protoboard."}, status_code=400)
+        if len(raw) > MAX_BOARD_UPLOAD:
+            return JSONResponse({"error": "La foto debe pesar 8 MB o menos."}, status_code=413)
+
+        try:
+            mapper = modal.Cls.from_name(APP_NAME, "ProtoboardMapper")
+            result = await mapper().analyze.remote.aio(raw)
+        except Exception:
+            logging.getLogger(__name__).exception("Error al ejecutar el analizador de protoboard")
+            return JSONResponse({"error": "No se pudo analizar la foto del protoboard."}, status_code=503)
+        return JSONResponse(result, status_code=422 if result.get("error") and not result.get("components") else 200)
 
     @web.post("/analyze")
     async def analyze(file: UploadFile = File(...), x_api_key: str = Header(None)):

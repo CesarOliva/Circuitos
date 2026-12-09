@@ -36,8 +36,9 @@ export async function POST(request: Request) {
     directory = await mkdtemp(join(tmpdir(), "circuitos-photo-"));
     const image = join(directory, "upload");
     await writeFile(image, Buffer.from(await photo.arrayBuffer()));
-    const { stdout } = await run(python, [join(mapper, "analyze.py"), "--import-image", image], {
+    const { stdout } = await run(python, [join(mapper, "analyze.py"), "--import-image", image, "--sam-input"], {
       timeout: 180_000,
+      maxBuffer: 3 * 1024 * 1024,
       windowsHide: true,
       env: { ...process.env, HF_HUB_OFFLINE: "1", PYTHONIOENCODING: "utf-8" },
     });

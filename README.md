@@ -93,16 +93,16 @@ npm install
 
 ### 2. Configura el entorno
 
-Copia la plantilla y completa las variables que necesites:
+Crea `.env.local` desde la plantilla solo si todavía no existe; si ya existe, conserva sus variables y añade las que falten. `.env.local` no se sube al repositorio:
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
 ```
 
 En macOS o Linux:
 
 ```bash
-cp .env.example .env
+[ -e .env.local ] || cp .env.example .env.local
 ```
 
 `SESSION_SECRET` es necesario para las cuentas. Genéralo con:
@@ -123,11 +123,29 @@ Abre `http://localhost:3000`.
 
 ### Cuentas y MySQL
 
-Configura la conexión con tu base `circuitos` en `.env` o `.env.local` usando `.env.example` como referencia. Completa `DB_USER` y `DB_PASSWORD`.
+La aplicación usa Railway como su única base de datos. Para probarla desde tu computadora sin abrir MySQL al tráfico público, instala Railway CLI, inicia sesión y enlaza el proyecto con `railway login` y `railway link`. Genera una entrada SSH para el servicio MySQL:
 
-Para habilitar los avatares en una base existente, ejecuta una vez [la migración de perfil](docs/sql/perfil.sql) en el esquema de la aplicación con una cuenta que tenga permiso `ALTER`.
+```powershell
+railway ssh config --service <nombre-del-servicio-mysql> --alias railway-mysql
+```
 
-Para habilitar el campo Apellido, ejecuta una vez [la migración de apellido](docs/sql/perfil-apellido.sql) en el mismo esquema.
+Abre el túnel en una terminal y déjala abierta mientras pruebas la app:
+
+```powershell
+ssh -L 3307:127.0.0.1:3306 railway-mysql
+```
+
+En el endpoint SSH de Railway, omite `-N` para que la sesión de shell mantenga el reenvío del puerto.
+
+En `.env.local`, define `DATABASE_URL` con el usuario, contraseña y nombre de base indicados en las variables del servicio MySQL de Railway, usando el puerto local del túnel:
+
+```dotenv
+DATABASE_URL=mysql://USUARIO:CONTRASENA@127.0.0.1:3307/BASE
+```
+
+Si la contraseña contiene caracteres especiales, codifícala para usarla en una URL. Mantén `DATABASE_URL` privada y sin prefijo `NEXT_PUBLIC_`. Este túnel es solo para desarrollo local; Vercel no puede usar `127.0.0.1`. Antes del despliegue habrá que configurar el acceso remoto con TLS confiable o mover las consultas a un backend conectado a Railway.
+
+En Railway, ejecuta una vez [la migración de perfil](docs/sql/perfil.sql) y [la migración de apellido](docs/sql/perfil-apellido.sql) con una cuenta que tenga permiso `ALTER`; las páginas de perfil necesitan esas dos columnas.
 
 La cuenta de MySQL necesita estos permisos sobre las tablas del esquema:
 

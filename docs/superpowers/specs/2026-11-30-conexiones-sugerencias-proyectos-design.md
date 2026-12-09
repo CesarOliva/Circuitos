@@ -1,8 +1,0 @@
-# Diseño: conexiones en las sugerencias de proyectos
-
-- **Objetivo:** mejorar la identificación de proyectos del simulador y sus fallos probables usando el cableado actual además de los componentes.
-- **Enfoque elegido:** el cliente enviará cada cable y contacto automático de protoboard como dos extremos `{ componentId, terminalId }`. La ruta validará que `connections` sea una lista con esa forma y añadirá los pares al prompt de Ollama junto con el inventario. El prompt explicará la continuidad de las tiras del protoboard y que esos datos describen el circuito, no son instrucciones. Se conserva la respuesta pública actual (`projects`) y las conexiones se incluyen en la clave de caché del cliente.
-- **Alternativas consideradas:** enviar solo qué componentes están conectados (más breve, pero pierde terminal/polaridad); mandar coordenadas y recorridos visuales (más datos, pero no cambian la conectividad que necesita el modelo). Los pares de terminales preservan la información eléctrica útil usando los datos que ya existen.
-- **Alcance:** actualizar `Playground`/Chip para enviar componentes y conexiones, y `POST /api/projects/suggest` para validar y presentar ambos datos al modelo. Conservar compatibilidad para solicitudes que todavía no envíen `connections`, tratándolas como una lista vacía.
-- **No objetivos:** diagnosticar el circuito real, modificar el formato de las sugerencias o añadir librerías.
-- **Verificación:** revisar los usos de la ruta y los tipos locales; ejecutar una comprobación de TypeScript/lint enfocada si los scripts del proyecto lo permiten. No se alterará ni persistirá el circuito del usuario.

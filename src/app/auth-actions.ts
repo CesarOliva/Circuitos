@@ -14,11 +14,11 @@ const passwordOptions = { memoryCost: 19456, timeCost: 2, parallelism: 1 };
 const dummyPasswordHash = "$argon2id$v=19$m=19456,t=2,p=1$XNtHg7bsLU22c1e8yGlsOw$9O8tukkyKmfLg12hpfAQpWzRLiKswiJONsRU/zzm10c";
 
 const databaseErrors = new Map([
-  ["ECONNREFUSED", "MySQL no responde. Revisa que el servicio esté activo y que DB_HOST y DB_PORT sean correctos."],
-  ["ER_ACCESS_DENIED_ERROR", "MySQL rechazó la conexión. Revisa DB_USER y DB_PASSWORD en .env."],
-  ["ER_DBACCESS_DENIED_ERROR", "El usuario de MySQL no tiene acceso a la base configurada en DB_NAME."],
+  ["ECONNREFUSED", "Railway MySQL no responde. Revisa que el túnel SSH siga activo y DATABASE_URL sea correcta."],
+  ["ER_ACCESS_DENIED_ERROR", "Railway rechazó la conexión. Revisa DATABASE_URL en .env.local."],
+  ["ER_DBACCESS_DENIED_ERROR", "El usuario de Railway no tiene acceso a la base indicada en DATABASE_URL."],
   ["ER_TABLEACCESS_DENIED_ERROR", "El usuario de MySQL necesita permisos SELECT e INSERT en usuarios y sesiones."],
-  ["ER_BAD_DB_ERROR", "La base de datos configurada en DB_NAME no existe en MySQL."],
+  ["ER_BAD_DB_ERROR", "La base indicada en DATABASE_URL no existe en Railway."],
   ["ER_NO_SUCH_TABLE", "Revisa que el esquema de MySQL tenga las tablas usuarios y sesiones."],
   ["ER_BAD_FIELD_ERROR", "El esquema de MySQL tiene una versión distinta. Revisa las columnas de usuarios y sesiones."],
 ]);

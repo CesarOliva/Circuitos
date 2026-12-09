@@ -12,7 +12,6 @@ export function ProfileEditor({ name, surname, email, avatar }: {
   avatar: ProfileAvatarId;
 }) {
   const [nameDraft, setNameDraft] = useState(name);
-  const [surnameDraft, setSurnameDraft] = useState(surname);
   const [editingDetails, setEditingDetails] = useState(false);
   const [result, action, pending] = useActionState(async (previous: Parameters<typeof updateProfile>[0], data: FormData) => {
     const next = await updateProfile(previous, data);
@@ -58,7 +57,6 @@ export function ProfileEditor({ name, surname, email, avatar }: {
             <h2>Datos personales</h2>
             <button className="profile-button" type="button" aria-controls="profile-name profile-surname" onClick={() => {
               setNameDraft(name);
-              setSurnameDraft(surname);
               setEditingDetails(!editingDetails);
             }}>{editingDetails ? "Cancelar edición" : "Editar datos"}</button>
           </div>
@@ -67,12 +65,6 @@ export function ProfileEditor({ name, surname, email, avatar }: {
             <input id="profile-name" ref={nameInput} name={editingDetails ? "nombre" : undefined} autoComplete="given-name"
               value={editingDetails ? nameDraft : name} onChange={event => setNameDraft(event.target.value)}
               readOnly={!editingDetails} maxLength={120} required={editingDetails} />
-          </label>
-          <label>
-            Apellido
-            <input id="profile-surname" name={editingDetails ? "apellido" : undefined} autoComplete="family-name"
-              value={editingDetails ? surnameDraft : surname} onChange={event => setSurnameDraft(event.target.value)}
-              readOnly={!editingDetails} maxLength={120} />
           </label>
           <div className="profile-editor-footer">
             {editingDetails && <button className="profile-button profile-save" type="submit">Guardar cambios</button>}

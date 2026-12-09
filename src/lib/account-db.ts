@@ -9,21 +9,39 @@ export class DatabaseConfigurationError extends Error {
 }
 
 export function accountDb() {
-  const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME } = process.env;
-  if (!DB_USER?.trim() || DB_PASSWORD === undefined) {
-    throw new DatabaseConfigurationError("Completa DB_USER y DB_PASSWORD en .env con tu cuenta de MySQL.");
+  const databaseUrl = process.env.DATABASE_URL?.trim();
+  if (!databaseUrl) {
+    throw new DatabaseConfigurationError("Configura DATABASE_URL con la URL MySQL de Railway.");
   }
 
-  const host = DB_HOST || "127.0.0.1";
+  let url: URL;
+  let database: string;
+  let user: string;
+  let password: string;
+  try {
+    url = new URL(databaseUrl);
+    database = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
+    user = decodeURIComponent(url.username);
+    password = decodeURIComponent(url.password);
+    if (url.protocol !== "mysql:" || !url.hostname || !user || !password || !database) throw new Error();
+  } catch {
+    throw new DatabaseConfigurationError("DATABASE_URL debe ser una URL MySQL válida de Railway.");
+  }
+
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(host);
   pool ??= createPool({
     host,
-    port: Number(DB_PORT || 3306),
-    user: DB_USER,
-    password: DB_PASSWORD,
-    database: DB_NAME || "circuitos",
+    port: Number(url.port || 3306),
+    user,
+    password,
+    database,
     charset: "utf8mb4",
-    allowPublicKeyRetrieval: host === "127.0.0.1" || host === "localhost" || host === "::1",
     connectionLimit: 5,
+    ...(isLoopback
+      // El túnel SSH de Railway cifra la conexión hasta la base.
+      ? { allowPublicKeyRetrieval: true }
+      : { ssl: { rejectUnauthorized: true, verifyIdentity: true } }),
   });
   return pool;
 }

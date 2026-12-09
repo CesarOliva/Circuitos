@@ -238,7 +238,7 @@ def api():
     from starlette.exceptions import HTTPException as MultipartError
 
     MAX_UPLOAD = 15 * 1024 * 1024
-    MAX_BOARD_UPLOAD = 8 * 1024 * 1024
+    MAX_BOARD_UPLOAD = 4 * 1024 * 1024
     MAX_SIDE = 2000
     web = FastAPI()
 
@@ -263,7 +263,7 @@ def api():
         if not raw:
             return JSONResponse({"error": "Selecciona una foto del protoboard."}, status_code=400)
         if len(raw) > MAX_BOARD_UPLOAD:
-            return JSONResponse({"error": "La foto debe pesar 8 MB o menos."}, status_code=413)
+            return JSONResponse({"error": "La foto debe pesar 4 MB o menos."}, status_code=413)
 
         try:
             mapper = modal.Cls.from_name(APP_NAME, "ProtoboardMapper")

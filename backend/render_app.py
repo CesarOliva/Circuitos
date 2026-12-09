@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Path, Request, Resp
 from fastapi.responses import JSONResponse
 
 MAX_REQUEST_BYTES = 16 * 1024 * 1024  # 15 MiB image plus multipart overhead
-MAX_BOARD_REQUEST_BYTES = 8 * 1024 * 1024 + 65536
+MAX_BOARD_REQUEST_BYTES = 4 * 1024 * 1024 + 65536
 
 
 @asynccontextmanager
@@ -86,7 +86,7 @@ async def analyze(request: Request):
     return await forward_photo(request, "/analyze", MAX_REQUEST_BYTES)
 
 
-@app.post("/api/protoboard")
+@app.post("/api/protoboard", dependencies=[Depends(require_api_key)])
 async def analyze_protoboard(request: Request):
     try:
         return await forward_photo(request, "/api/protoboard", MAX_BOARD_REQUEST_BYTES)
@@ -94,7 +94,7 @@ async def analyze_protoboard(request: Request):
         if error.status_code == 415:
             return JSONResponse({"error": "Selecciona una foto del protoboard."}, status_code=400)
         if error.status_code == 413:
-            return JSONResponse({"error": "La foto debe pesar 8 MB o menos."}, status_code=413)
+            return JSONResponse({"error": "La foto debe pesar 4 MB o menos."}, status_code=413)
         return JSONResponse({"error": error.detail}, status_code=error.status_code)
 
 

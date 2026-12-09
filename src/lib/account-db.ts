@@ -31,6 +31,10 @@ export function accountDb() {
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(host);
   const isRailwayPrivateHost = host.endsWith(".railway.internal");
+  const tlsCa = process.env.MYSQL_SSL_CA?.replace(/\\n/g, "\n").trim();
+  if (tlsCa && !/-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/.test(tlsCa)) {
+    throw new DatabaseConfigurationError("MYSQL_SSL_CA debe contener un certificado CA en formato PEM.");
+  }
   if (process.env.VERCEL === "1" && (isLoopback || isRailwayPrivateHost)) {
     throw new DatabaseConfigurationError("En Vercel, DATABASE_URL debe usar el host y puerto públicos TCP de Railway.");
   }
@@ -46,7 +50,7 @@ export function accountDb() {
     ...(isLoopback
       // El túnel SSH de Railway cifra la conexión hasta la base.
       ? { allowPublicKeyRetrieval: true }
-      : { ssl: { rejectUnauthorized: true, verifyIdentity: true } }),
+      : { ssl: { rejectUnauthorized: true, verifyIdentity: true, ...(tlsCa ? { ca: tlsCa } : {}) } }),
   });
   return pool;
 }

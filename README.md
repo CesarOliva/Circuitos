@@ -155,7 +155,7 @@ La interfaz usa la base mediante las acciones de servidor de Next.js: el navegad
 4. En Railway, ejecuta una vez [la migración del avatar](docs/sql/perfil.sql) y [la migración del apellido](docs/sql/perfil-apellido.sql) con una cuenta que tenga permiso `ALTER`; las páginas de perfil necesitan esas dos columnas.
 5. Guarda las variables y crea un nuevo deployment en Vercel. Después comprueba crear una cuenta, cerrar e iniciar sesión, guardar un proyecto y marcar una lección completada.
 
-El código exige TLS con verificación del certificado y de la identidad del servidor. Si Vercel informa un error de certificado al conectar al TCP Proxy, no desactives esa validación; hace falta resolver la confianza del certificado antes de usar la base desde el deployment. Usa una contraseña de Railway regenerada si la anterior se compartió fuera del panel.
+El código exige TLS con verificación del certificado y de la identidad del servidor. Si Railway MySQL presenta una CA autofirmada, agrega el certificado CA público en `MYSQL_SSL_CA` (PEM) en Vercel; no subas `server-key.pem` ni desactives la validación TLS. Si después aparece un error de nombre de host, el certificado no identifica el host del proxy y habrá que resolverlo sin omitir la comprobación de identidad. Usa una contraseña de Railway regenerada si la anterior se compartió fuera del panel.
 
 La cuenta de MySQL necesita estos permisos sobre las tablas del esquema:
 

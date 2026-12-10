@@ -183,6 +183,42 @@ const examples = [
   { name: "Motor con interruptor", kinds: ["battery", "switch", "dc-motor"] as Kind[], links: [[0, "+", 1, "1"], [1, "2", 2, "+"], [2, "-", 0, "-"]] as const },
   { name: "Alarma ultrasónica", kinds: ["battery", "ultrasonic", "active-buzzer"] as Kind[], links: [[0, "+", 1, "VCC"], [0, "-", 1, "GND"], [1, "TRIG", 2, "+"], [1, "GND", 2, "-"]] as const },
 ];
+function examplePartLabel(example: typeof examples[number], partIndex: number) {
+  const kind = example.kinds[partIndex];
+  const labels: Partial<Record<Kind, string>> = {
+    battery: "la batería DC",
+    resistor: "la resistencia",
+    led: "el LED rojo",
+    switch: "el switch",
+    "push-button": "el pulsador",
+    potentiometer: "el potenciómetro",
+    "dc-motor": "el motor DC",
+    ultrasonic: "el sensor ultrasónico",
+    "active-buzzer": "el buzzer activo",
+  };
+  const label = labels[kind] ?? `el ${specs[kind].name.toLowerCase()}`;
+  const count = example.kinds.filter(item => item === kind).length;
+  const occurrence = example.kinds.slice(0, partIndex + 1).filter(item => item === kind).length;
+  return count > 1 ? `${label} ${occurrence}` : label;
+}
+
+function exampleStepInstruction(example: typeof examples[number], step: number) {
+  if (step === 0) return "Coloca la protoboard en el montaje.";
+  if (step === 1 && "powerRails" in example && example.powerRails) {
+    return "Conecta un cable desde la terminal + de la batería DC al riel positivo (+) de la protoboard. Conecta otro cable desde la terminal − de la batería DC al riel negativo (−).";
+  }
+
+  const addedPartIndex = step - 1;
+  const connections = example.links
+    .filter(([fromIndex, , toIndex]) => fromIndex < step && toIndex < step && (fromIndex === addedPartIndex || toIndex === addedPartIndex))
+    .map(([fromIndex, fromTerminal, toIndex, toTerminal]) =>
+      `Conecta un cable desde la terminal ${fromTerminal} de ${examplePartLabel(example, fromIndex)} hasta la terminal ${toTerminal} de ${examplePartLabel(example, toIndex)}.`
+    );
+
+  return connections.length
+    ? connections.join(" ")
+    : `Coloca ${examplePartLabel(example, addedPartIndex)} en el montaje.`;
+}
 const initialParts: Part[] = [];
 const initialSketch = `void setup() {\n  pinMode(13, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(13, HIGH);\n  delay(500);\n  digitalWrite(13, LOW);\n  delay(500);\n}`;
 const photoPartKinds = ["resistor", "led", "diode", "capacitor"] as const;
@@ -973,8 +1009,7 @@ export default function Playground({ courses, project, signedIn }: {
     setEditor(current => ({ ...recordEdit(current, { parts: nextParts, wires: nextWires }), selectedIds: [] }));
     setSelectedWireIds([]); setPendingTerminal(null); setSimulating(false); setView("2d");
     setGuidedExample(step < 0 ? null : index); setGuidedStep(step);
-    const addedKind = example.kinds[shownCount - 1] ?? "breadboard";
-    setMessage(step < 0 ? `Ejemplo «${example.name}» cargado.` : `Paso ${step + 1}: ${specs[addedKind].name} en el montaje.`);
+    setMessage(step < 0 ? `Ejemplo «${example.name}» cargado.` : `Paso ${step + 1}: ${exampleStepInstruction(example, step)}`);
   }
 
   async function runSketch() {
@@ -1837,7 +1872,7 @@ export default function Playground({ courses, project, signedIn }: {
               {selectedExample === index && <div className="example-choices"><button type="button" onClick={() => loadExample(index)}>Ver completo</button><button type="button" onClick={() => loadExample(index, 0)}>Paso a paso</button></div>}
               {guidedExample === index && <div className="guided-card" aria-live="polite"><p>Paso {guidedStep + 1} de {example.kinds.length + 1}.</p><button type="button" onClick={() => {
                 const nextStep = parts.filter(part => part.kind !== "breadboard").length + 1;
-                if (nextStep >= example.kinds.length) { loadExample(index); return; }
+                if (nextStep > example.kinds.length) { loadExample(index); return; }
                 loadExample(index, nextStep);
               }}>Siguiente paso</button><button type="button" onClick={() => setGuidedExample(null)}>Salir de la guía</button></div>}
             </article>)}
